@@ -1475,6 +1475,15 @@ userinc_fixture() {
 	php_file "$h/releases/1/lib/x.php" '$a = [ 1 ]; each( $a );'
 	chmod -R a+rX "$1"
 }
+# shortup_fixture <app-dir> <doc-root>: <doc-root>/up links to its parent, whose app/.user.ini turns short tags on for scripts requested through the link.
+shortup_fixture() {
+	local a
+	a=$(dirname "$1/$2")/app
+	mkdir -p "$1/$2" "$a" && ln -s .. "$1/$2/up"
+	printf 'short_open_tag = On\n' > "$a/.user.ini"
+	printf '<html>\n<? $x = each( $a ); ?>\n' > "$a/view.php"
+	chmod -R a+rX "$1"
+}
 # sub/.user.ini turns short tags on; page.php's `<?` block hides a `<?php` block from PHP when short tags are on, and requests outside sub/ run it with them off.
 shorthide_fixture() {
 	local h="$1/htdocs"

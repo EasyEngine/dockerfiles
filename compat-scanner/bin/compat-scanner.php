@@ -935,7 +935,7 @@ final class Scanner {
 
 		if ( is_dir( $real ) ) {
 			if ( is_link( $path ) ) {
-				$this->dirLinks[ $this->resolve( dirname( $path ) ) . '/' . $name ] = $real;
+				$this->dirLinks[ $this->linkLocation( $path ) ] = $real;
 			}
 			if ( $this->markDir( $real ) ) {
 				$this->walk( $path, $comp );
@@ -1269,11 +1269,18 @@ final class Scanner {
 	 * pointer (`previous -> releases/1`), like `current` itself.
 	 */
 	private function unreadLink( string $path, string $real, int $comp, string $file ): void {
-		$why = $this->scopeWhy( $real );
-		if ( ! is_link( $path ) || ( 'old' !== $why && 'core' !== $why ) ) {
+		if ( ! is_link( $path ) ) {
 			return;
 		}
 		$dir = is_dir( $real );
+		// PHP spells request paths through it even when the walk doesn't follow it.
+		if ( $dir ) {
+			$this->dirLinks[ $this->linkLocation( $path ) ] = $real;
+		}
+		$why = $this->scopeWhy( $real );
+		if ( 'old' !== $why && 'core' !== $why ) {
+			return;
+		}
 		if ( 'old' === $why && $dir && in_array( $real, $this->oldReleases, true ) && dirname( $real ) === @realpath( dirname( $path ) ) . '/releases' ) {
 			return;
 		}

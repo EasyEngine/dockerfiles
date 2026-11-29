@@ -530,6 +530,10 @@ shortinilink_fixture "$WORK/shortinilink" On
 scan shortinilink "$WORK/shortinilink" php /var/www/htdocs 8.0 600 -e COMPAT_SERVED=/var/www/htdocs/public
 shortinilink_fixture "$WORK/shortinilinkoff" Off
 scan shortinilinkoff-on "$WORK/shortinilinkoff" php /var/www/htdocs 8.0 600 -e COMPAT_SERVED=/var/www/htdocs/public -e COMPAT_SHORT_OPEN_TAG=1
+for r in htdocs htdocs/public; do
+	shortup_fixture "$WORK/shortup-${r##*/}" "$r"
+	scan "shortup-${r##*/}" "$WORK/shortup-${r##*/}" php /var/www/htdocs 8.0 600 -e COMPAT_SERVED="/var/www/$r"
+done
 # A .user.ini include_path that may lead into a left-out old release, and ones that can't.
 for row in 'prev:.:/var/www/htdocs/previous/lib' 'env:.:${INC}' 'usr:.:/usr/share/php' 'live:.:/var/www/htdocs/current/lib' 'rel:../lib'; do
 	userinc_fixture "$WORK/userinc-${row%%:*}" "${row#*:}"

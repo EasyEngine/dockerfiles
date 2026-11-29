@@ -1206,6 +1206,9 @@ eq( finding_files( report( 'shortwplink' ) ), [ 'plugin:p::view.php' ], 'shortwp
 eq( finding_files( report( 'shortlinkoff-on' ) ), [ 'directory:app::public/view.php' ], "shortlinkoff-on: a linked doc root's .user.ini Off doesn't hold over EE's On" );
 eq( finding_files( report( 'shortinilink' ) ), [ 'directory:public::view.php' ], "shortinilink: a .user.ini linked into the doc root counts there, whichever name the walk reads first" );
 eq( finding_files( report( 'shortinilinkoff-on' ) ), [ 'directory:public::view.php' ], "shortinilinkoff-on: a .user.ini Off linked into the doc root doesn't hold over EE's On" );
+foreach ( [ 'htdocs' => 'directory:../app::view.php', 'public' => 'directory:app::view.php' ] as $r => $file ) {
+	eq( finding_files( report( "shortup-$r" ) ), [ $file ], "shortup-$r: a .user.ini On reached through a link below the doc root to its parent counts" );
+}
 $ui = [ nc( 'other', '', null, '/var/www/htdocs/current/public/.user.ini', 'unreadable' ) ];
 foreach ( [ 'prev' => $ui, 'env' => $ui, 'usr' => [], 'live' => [], 'rel' => [] ] as $row => $want ) {
 	eq( report( "userinc-$row" )['not_checked'] ?? null, $want, "userinc-$row: a .user.ini include_path is an unreadable entry only when it may lead into a left-out old release" );
