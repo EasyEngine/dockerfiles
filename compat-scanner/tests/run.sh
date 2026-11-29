@@ -450,15 +450,16 @@ scan lintnames "$WORK/lintnames" php /var/www/htdocs 8.4 600
 scan lintnames-80 "$WORK/lintnames" php /var/www/htdocs 8.0 600
 
 # Guard shapes (tests/guards.php), one file each, per target; PHP itself (8.5.0 for 8.5) says which of them run.
-docker pull -q php:8.5.0-cli > /dev/null
 for v in 8.2 8.3 8.4 8.5 8.6; do
 	mkdir -p "$WORK/guards-$v/htdocs/g"
 	docker run --rm --network none --user "$(id -u):$(id -g)" --mount "type=bind,src=$WORK/guards-$v/htdocs/g,dst=/g" \
 		--mount "type=bind,src=$HERE/guards.php,dst=/t/guards.php,readonly" --entrypoint php "$IMAGE" /t/guards.php write /g "$v"
 	chmod -R a+rX "$WORK/guards-$v"
 	scan "guards-$v" "$WORK/guards-$v" php /var/www/htdocs "$v" 600
+	php=php:$( [ "$v" = 8.5 ] && echo 8.5.0 || echo "$v" )-cli
+	docker pull -q "$php" > /dev/null
 	docker run --rm --network none --mount "type=bind,src=$HERE/guards.php,dst=/t/guards.php,readonly" \
-		"php:$( [ "$v" = 8.5 ] && echo 8.5.0 || echo "$v" )-cli" php /t/guards.php truth "$v" > "$RES/guards-$v.truth" 2>&1 || true
+		"$php" php /t/guards.php truth "$v" > "$RES/guards-$v.truth" 2>&1 || true
 done
 
 # Uses of names PHPCompatibility flags, guarded or not (tests/use-guards.php); PHP itself says which of them run.
