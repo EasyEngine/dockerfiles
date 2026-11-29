@@ -57,8 +57,9 @@ class LinesReport implements Report {
 						if ( null !== $ptr && $this->guarded( $phpcsFile, $ptr, $check, $name ) ) {
 							continue;
 						}
+						// The message names a namespaced class in full; the source mangles its `\`.
 						if ( preg_match( '/\.New(?:Classes|Interfaces)\./', $message['source'] ) ) {
-							$message['class'] = $name;
+							$message['class'] = preg_match( '/^The built-in (?:class|interface) \\\\?(\S+) is /', $message['message'], $c ) ? strtolower( $c[1] ) : $name;
 						}
 					}
 					$count++;
@@ -131,7 +132,7 @@ class LinesReport implements Report {
 	}
 
 	/**
-	 * Lowercase names of the global classes, interfaces, traits and enums the file declares where the declaration runs on
+	 * Lowercase full names of the classes, interfaces, traits and enums the file declares where the declaration runs on
 	 * the target: at file scope, or only in if blocks each of whose `&&` operands holds there (a version test, or a
 	 * negated class_exists() or interface_exists() on that name).
 	 *
@@ -141,16 +142,17 @@ class LinesReport implements Report {
 		$tokens = $phpcsFile->getTokens();
 		$names  = [];
 		foreach ( $tokens as $ptr => $token ) {
-			if ( ! in_array( $token['code'], [ T_CLASS, T_INTERFACE, T_TRAIT, T_ENUM ], true ) || '' !== Namespaces::determineNamespace( $phpcsFile, $ptr ) ) {
+			if ( ! in_array( $token['code'], [ T_CLASS, T_INTERFACE, T_TRAIT, T_ENUM ], true ) ) {
 				continue;
 			}
 			$name = (string) $phpcsFile->getDeclarationName( $ptr );
+			$ns   = Namespaces::determineNamespace( $phpcsFile, $ptr );
 			$runs = '' !== $name;
 			foreach ( array_keys( $token['conditions'] ) as $block ) {
 				$runs = $runs && ( T_NAMESPACE === $tokens[ $block ]['code'] || $this->holds( $phpcsFile, $block, $name ) );
 			}
 			if ( $runs ) {
-				$names[] = strtolower( $name );
+				$names[] = strtolower( '' === $ns ? $name : "$ns\\$name" );
 			}
 		}
 		return $names;

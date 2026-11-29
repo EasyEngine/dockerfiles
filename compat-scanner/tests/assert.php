@@ -1140,7 +1140,7 @@ foreach ( [ '7.4', '8.0' ] as $v ) {
 foreach ( [ '8.0', '8.1' ] as $v ) {
 	eq( finding_files( report( "oldstubs-$v" ) ), [ 'directory:app::Attribute.php' ], "oldstubs-$v: only the unguarded Attribute outside the polyfill's stubs" );
 }
-eq( finding_files( report( 'declared' ) ), [ 'directory:app::fiber.php' ], 'declared: a new class the site declares where that runs on the target is no finding' );
+eq( finding_files( report( 'declared' ) ), [ 'directory:app::fiber.php', 'directory:app::random.php' ], 'declared: a new class the site declares where that runs on the target is no finding' );
 eq( finding_files( report( 'inertedge' ) ), [ 'other:::closetag.php', 'other:::left.php' ], 'inertedge: code before the version test, or past a close tag, still runs' );
 $tl = [
 	'8.0' => [],

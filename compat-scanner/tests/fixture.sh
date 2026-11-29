@@ -1453,6 +1453,15 @@ declared_fixture() {
 	php_file "$h/vendor/symfony/polyfill-php83/Resources/stubs/DateRangeError.php" 'if ( \PHP_VERSION_ID < 80300 ) {
 	class DateRangeError extends DateError {}
 }'
+	php_file "$h/vendor/symfony/polyfill-php82/Resources/stubs/Random/RandomError.php" 'namespace Random;
+if ( \PHP_VERSION_ID < 80200 ) {
+	class RandomError extends \Error {}
+}'
+	php_file "$h/vendor/symfony/polyfill-php82/Resources/stubs/Random/BrokenRandomEngineError.php" 'namespace Random;
+if ( \PHP_VERSION_ID < 80200 ) {
+	class BrokenRandomEngineError extends RandomError {}
+}'
+	php_file "$h/app/random.php" '$r = new \Random\Randomizer();'
 	php_file "$h/app/use.php" '$e = new DateRangeError();'
 	php_file "$h/app/fiber.php" '$f = new Fiber( function () {} );'
 	php_file "$h/app/late.php" 'if ( \PHP_VERSION_ID >= 80100 ) {
