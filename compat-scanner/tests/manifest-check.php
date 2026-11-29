@@ -85,7 +85,8 @@ $template = static function ( string $p ): bool {
 		return false;
 	}
 	// Any vendor dir above it may be Composer's, as the scanner tries them all.
-	preg_match_all( '#/vendor/[^/]+/[^/]+/#', $p, $hits, PREG_OFFSET_CAPTURE );
+	// The lookahead leaves the slash, so a vendor dir right inside a package (vendor/a/b/vendor/) matches too.
+	preg_match_all( '#/vendor/[^/]+/[^/]+(?=/)#', $p, $hits, PREG_OFFSET_CAPTURE );
 	foreach ( $hits[0] as list( , $at ) ) {
 		$vendor = substr( $p, 0, $at ) . '/vendor';
 		if ( is_file( "$vendor/composer/installed.json" ) || is_file( "$vendor/autoload.php" ) ) {

@@ -1415,7 +1415,8 @@ final class Scanner {
 
 	/** @return string[] The Composer vendor dirs (holding composer/installed.json or autoload.php) whose vendor/<org>/<package>/ the path lies in. */
 	private function vendorDirs( string $path ): array {
-		preg_match_all( '#/vendor/[^/]+/[^/]+/#', $path, $m, PREG_OFFSET_CAPTURE );
+		// The lookahead leaves the slash, so a vendor dir right inside a package (vendor/a/b/vendor/) matches too.
+		preg_match_all( '#/vendor/[^/]+/[^/]+(?=/)#', $path, $m, PREG_OFFSET_CAPTURE );
 		$dirs = [];
 		foreach ( $m[0] as list( , $at ) ) {
 			$vendor = substr( $path, 0, $at ) . '/vendor';

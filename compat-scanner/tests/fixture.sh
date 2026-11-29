@@ -1594,6 +1594,9 @@ class {{ class }} extends Model {}'
 	php_file "$h/vendor/phpunit/phpunit/src/Framework/MockObject/Generator/templates/proxied_method.tpl" '{modifier} function {reference}{method_name}({arguments_decl}){return_declaration} {}'
 	php_file "$h/lib/stubs/model.stub" 'namespace {{ namespace }};'
 	php_file "$h/vendor/acme/x/views/page.tpl" 'echo 1 |> strlen(...);'
+	# A package that ships its own Composer vendor dir, in a copied vendor dir that isn't Composer's.
+	mkdir -p "$h/lib/vendor/acme/pkg/vendor/composer" && echo '{"packages":[]}' > "$h/lib/vendor/acme/pkg/vendor/composer/installed.json"
+	php_file "$h/lib/vendor/acme/pkg/vendor/local/tool/templates/y.tpl" 'echo 1 |> strlen(...);'
 	php_file "$h/index.php" 'echo 1;'
 	chmod -R a+rX "$1"
 }

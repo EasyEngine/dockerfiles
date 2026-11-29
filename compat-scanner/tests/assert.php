@@ -1192,6 +1192,9 @@ foreach ( $tl as $v => $want ) {
 }
 $pt = [ nc( 'directory', 'lib', null, 'stubs/model.stub', 'php_tag' ), nc( 'directory', 'vendor', null, 'acme/x/views/page.tpl', 'php_tag' ) ];
 eq( [ counts( 'pkgtpl' ), report( 'pkgtpl' )['not_checked'] ?? null ], [ [ 'ok', null, 0, 1, 2 ], $pt ], 'pkgtpl: generator templates in a package\'s stubs/ or templates/ aren\'t checked; the same names elsewhere are' );
+$pt_info = json_decode( raw( 'pkgtpl.manifest.json' ), true )['information'] ?? [];
+$nested  = '/var/www/htdocs/lib/vendor/acme/pkg/vendor/local/tool/templates/y.tpl';
+check( in_array( $nested, $pt_info, true ), 'pkgtpl: a template below a Composer vendor dir right inside a package is one' );
 eq( counts( 'tplalias' ), [ 'ok', true, 0, 1, 0 ], 'tplalias: a template below a nested vendor dir is one; its code-named hard link is checked' );
 $drop = json_decode( raw( 'tplalias.mcheck-drop' ), true );
 $lost = 'code file neither checked nor not_checked: /var/www/htdocs/x.php';
