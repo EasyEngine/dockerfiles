@@ -1334,6 +1334,8 @@ shorttag_fixture() {
 	printf '<?xml version="1.0"?>\n<schema/>\n' > "$h/views/schema.xsd"
 	# Short tags on, only an XML declaration (`<?xml` and a space) is text: `<?xmlwriter_open_memory();` runs.
 	printf '<?xmlwriter_open_memory(); $z = each( $c ); ?>\n' > "$h/views/xmlcall.tpl"
+	# An XML processing instruction: with short tags off, a file with no code that is checked and gives nothing.
+	printf '<?xml version="1.0"?>\n<?xml-stylesheet href="x.xsl" type="text/xsl"?>\n<schema/>\n' > "$h/views/style.xsd"
 	chmod -R a+rX "$1"
 }
 

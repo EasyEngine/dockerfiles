@@ -1924,7 +1924,8 @@ final class Scanner {
 		if ( $f['mixed'] ) {
 			$messages = [];
 			while ( null !== ( $m = $reader->message() ) ) {
-				if ( 'ERROR' === $m[2] || 0 === strpos( $m[3], 'Internal.' ) ) {
+				// No code at all (a bare `<?` with short tags off) runs nothing.
+				if ( 'ERROR' === $m[2] || ( 0 === strpos( $m[3], 'Internal.' ) && 'Internal.NoCodeFound' !== $m[3] ) ) {
 					$reader->skipMessages();
 					$this->spoolNotChecked( $comp, $raw, 'php_tag', $f['real'] );
 					return;
