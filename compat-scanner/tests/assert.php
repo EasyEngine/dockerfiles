@@ -1030,6 +1030,9 @@ $l74 = report( 'lint-74' );
 $l74sources = array_column( comp_of( $l74, 'plugin', 'p' )['findings'] ?? [], 'source' );
 eq( [ in_array( 'CompatScanner.Syntax.ParseError', $l74sources, true ), array_column( $l74['not_checked'] ?? [], 'file' ) ], [ false, [ 'views/broken.tpl' ] ], 'lint-74: targets before 8.0 aren\'t linted (broken.tpl is PHPCS\'s own unparseable)' );
 
+eq( counts( 'burst' ), [ 'ok', false, 2, 402, 0 ], 'burst: a lint per file, one after another, stays within a pids limit of 8' );
+tool_error( 'slowlint', 'timed out after 2 s at htdocs/big.tpl', 1 );
+
 $entry = json_decode( raw( 'entrypoint' ), true );
 eq( $entry[2] ?? null, 'memory_limit=1G', 'image: the entrypoint\'s memory limit plus a child\'s 896M is below EE\'s 2g container limit' );
 

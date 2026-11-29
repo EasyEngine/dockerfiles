@@ -1719,9 +1719,8 @@ final class Scanner {
 			}
 		}
 
-		// busybox `timeout` execs PHP, so a SIGKILL from the kernel's OOM killer
-		// arrives as 9 rather than 137; the deadline was ruled out above.
-		$reason = null !== $last && in_array( $last['rc'], [ 9, 137, 255 ], true ) ? 'memory' : 'error';
+		// 137 is a SIGKILL from the kernel's OOM killer: the cap and the deadline were ruled out above.
+		$reason = null !== $last && in_array( $last['rc'], [ 137, 255 ], true ) ? 'memory' : 'error';
 		$this->spoolNotChecked( $f['comp'], $this->rel( $f['comp'], $f['path'] ), $reason );
 	}
 
@@ -2150,7 +2149,7 @@ final class Scanner {
 	// ------------------------------------------------------------------ phpcs
 
 	/**
-	 * One PHPCS run under `timeout -s KILL` with the time left.
+	 * One PHPCS run with the time left.
 	 *
 	 * @return array{ok:bool,timeout:bool,too_large:bool,unreadable:bool,rc:int,seconds:float,report:string}
 	 */
@@ -2211,9 +2210,10 @@ final class Scanner {
 	}
 
 	/**
-	 * Runs a command under `timeout -s KILL` with the time left, at most $cap seconds when $cap > 0.
+	 * Runs a command with the time left, killed at $cap seconds when $cap > 0 is less.
+	 * Not under busybox `timeout`: its watcher outlives each run, and a burst of quick runs used up the pids limit.
 	 *
-	 * @return array{rc:int,seconds:float,capped:bool,timeout:bool} capped: killed by $cap; timeout: no time was left.
+	 * @return array{rc:int,seconds:float,capped:bool,timeout:bool} rc 128 + signal when one ended it; killed at $cap or the deadline.
 	 */
 	private function runTimed( array $cmd, float $cap, array $spec, int $fsize = 0 ): array {
 		$res  = [ 'rc' => -1, 'seconds' => 0.0, 'capped' => false, 'timeout' => false ];
@@ -2223,20 +2223,35 @@ final class Scanner {
 			return $res;
 		}
 		$capped = $cap > 0 && $cap < $left;
-		// The exact time left (busybox takes fractions), so no run finishes past the deadline.
-		$limit = sprintf( '%.3F', ceil( ( $capped ? $cap : $left ) * 1000 ) / 1000 );
-		$t     = hrtime( true );
+		$end    = microtime( true ) + ( $capped ? $cap : $left );
+		$t      = hrtime( true );
+		// The child's end of this pipe closes when it exits, which ends the wait below at once.
+		$spec[3] = [ 'pipe', 'w' ];
 		// Set only around the fork, so the entrypoint's own writes aren't bound by it.
 		set_fsize( $fsize > 0 ? $fsize : null );
-		$proc = proc_open( array_merge( [ 'timeout', '-s', 'KILL', $limit ], $cmd ), $spec, $pipes );
+		$proc = proc_open( $cmd, $spec, $pipes );
 		set_fsize( null );
 		if ( ! is_resource( $proc ) ) {
 			throw new ToolError( 'could not start ' . basename( end( $cmd ) ) );
 		}
-		$res['rc']      = proc_close( $proc );
+		$killed = false;
+		while ( ( $status = proc_get_status( $proc ) )['running'] ) {
+			$wait = $end - microtime( true );
+			if ( $wait <= 0 && ! $killed ) {
+				proc_terminate( $proc, 9 );
+				$killed = true;
+			}
+			$read = [ $pipes[3] ];
+			$none = null;
+			@stream_select( $read, $none, $none, 0, $killed ? 1000 : (int) ceil( min( $wait, 0.1 ) * 1e6 ) );
+		}
+		fclose( $pipes[3] );
+		proc_close( $proc );
 		$res['seconds'] = ( hrtime( true ) - $t ) / 1e9;
-		// Killed by its own cap, not the scan deadline (busybox timeout reports SIGKILL as 9 or 137).
-		$res['capped'] = $capped && in_array( $res['rc'], [ 9, 137 ], true ) && $res['seconds'] >= $cap * 0.99;
+		$res['rc']      = $status['signaled'] ? 128 + $status['termsig'] : $status['exitcode'];
+		if ( $killed && 137 === $res['rc'] ) {
+			$res[ $capped ? 'capped' : 'timeout' ] = true;
+		}
 		return $res;
 	}
 
@@ -2294,7 +2309,7 @@ final class Scanner {
 		$cmd = array_merge( [ PHP_BINARY, '-d', 'short_open_tag=0' ], $args, [ '-l' ], $paths );
 		$res = $this->runTimed( $cmd, $cap, [ 0 => [ 'file', '/dev/null', 'r' ], 1 => [ 'file', '/dev/null', 'w' ], 2 => [ 'file', $err, 'w' ] ] );
 
-		$res['stderr'] = (string) file_get_contents( $err, false, null, 0, 65536 );
+		$res['stderr'] = $res['timeout'] ? '' : (string) file_get_contents( $err, false, null, 0, 65536 );
 		return $res;
 	}
 
@@ -2306,7 +2321,7 @@ final class Scanner {
 		if ( $res['capped'] ) {
 			return 'timeout';
 		}
-		if ( in_array( $res['rc'], [ 9, 137 ], true ) || false !== strpos( $res['stderr'], 'Allowed memory size' ) ) {
+		if ( 137 === $res['rc'] || false !== strpos( $res['stderr'], 'Allowed memory size' ) ) {
 			return 'memory';
 		}
 		if ( 255 !== $res['rc'] ) {

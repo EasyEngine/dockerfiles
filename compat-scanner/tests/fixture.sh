@@ -1241,3 +1241,21 @@ pharslow_fixture() {
 	truncate -s 64G "$p/big.php"
 	chmod -R a+rX "$1"
 }
+
+# burst_fixture <app-dir>: a php site with 400 small files and 2 broken ones, so each batch's lint fails and every file
+# of it is linted on its own, one quick run after another.
+burst_fixture() {
+	local h="$1/htdocs" i
+	for i in $(seq -w 400); do php_file "$h/lib/f$i.php" "echo '$i';"; done
+	printf '<?php\n#[Production]\ndefine( "A", 1 );\n' > "$h/lib/f100x.php"
+	printf '<?php\n#[Production]\ndefine( "B", 1 );\n' > "$h/lib/f300x.php"
+	chmod -R a+rX "$1"
+}
+
+# slowlint_fixture <app-dir>: a php site whose only code is a template-named file starting with `<?php`, so large that
+# its own lint outlasts the scan's deadline.
+slowlint_fixture() {
+	mkdir -p "$1/htdocs"
+	{ printf '<?php\n'; awk 'BEGIN { for ( i = 0; i < 3500000; i++ ) print "$a = 1 + 2;" }'; } > "$1/htdocs/big.tpl"
+	chmod -R a+rX "$1"
+}

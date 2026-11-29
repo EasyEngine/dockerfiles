@@ -80,7 +80,7 @@ scan() {
 	echo "scan $name: rc=$rc $(head -c 300 "$RES/$name.stdout")"
 }
 
-# PID of the container's PHPCS process (not busybox timeout's watcher), if one is running.
+# PID of the container's PHPCS process, if one is running.
 phpcs_pid() { docker top "$1" -o pid,args 2>/dev/null | awk '$2 ~ /\/php$/ && /php_codesniffer\/bin\/phpcs/ { print $1; exit }'; }
 
 # during <name> <command...>: runs the command while scan <name> (COMPAT_DEBUG=1) is in its first PHPCS run, so
@@ -440,6 +440,13 @@ scan history-83 "$WORK/history" wp /var/www/htdocs 8.3 600
 scan lint "$WORK/lint" wp /var/www/htdocs 8.4 600
 scan lint-85 "$WORK/lint" wp /var/www/htdocs 8.5 600
 scan lint-74 "$WORK/lint" wp /var/www/htdocs 7.4 600
+
+# Quick runs one after another (a lint per file) stay within a small pids limit; a lint the deadline ends is a timeout.
+burst_fixture "$WORK/burst"
+scan burst "$WORK/burst" php /var/www/htdocs 8.4 600 --pids-limit 8
+slowlint_fixture "$WORK/slowlint"
+scan slowlint "$WORK/slowlint" php /var/www/htdocs 8.4 2 -e COMPAT_FILE_TIMEOUT=1
+rm -f "$WORK/slowlint/htdocs/big.tpl"
 
 # Malformed new env.
 scan badargs-served "$WORK/wp" wp /var/www/htdocs 8.4 600 -e COMPAT_SERVED=/etc
