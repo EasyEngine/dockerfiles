@@ -52,8 +52,9 @@ const STDIN_MAX       = 16777216;
 const DATA_MAX        = 8388608;
 // Bit of a file list entry's length field: the file has a PHP tag after other text, so its findings can't be trusted.
 const MIXED_FLAG      = 0x80000000;
-// What sniff() matches in a file's first SNIFF_BYTES, as one regex (no NUL anywhere, then an open tag), for the manifest.
-const SNIFF_REGEX     = '/\\A(?=[^\\x00]*\\z)[\\s\\S]*?<\\?(?:php(?:\\s|\\z)|=)/i';
+// A PHP open tag; with short_open_tag on (COMPAT_SHORT_OPEN_TAG=1), `<?` alone is one.
+const OPEN_TAG        = '<\\?(?:php(?:\\s|\\z)|=)';
+const OPEN_TAG_SHORT  = '<\\?';
 // A release dir's name (a number, a timestamp or a commit hash), which a shared/ or current/ dir never has.
 const RELEASE_NAME    = '/^(?:\\d[\\d._-]*|[0-9a-f]{7,64})\\z/i';
 const PHAR_REGEX      = '/\\.phar(?:\\.(?:tar|zip))?(?:\\.(?:gz|bz2))?\\z/i';
@@ -153,6 +154,10 @@ final class Scanner {
 	private $manBuf = [ 'checked' => '', 'not_checked' => '', 'information' => '' ];
 	/** @var string[] Real paths (with `/`) of the directories searched by name only, where nothing is sniffed. */
 	private $skippedDirs = [];
+	/** @var string A PHP open tag, as a regex. */
+	private $openTag;
+	/** @var string What sniff() matches in a file's first SNIFF_BYTES, as one regex (no NUL anywhere, then an open tag), for the manifest. */
+	private $sniffRegex;
 
 	/** @var string */
 	private $work = '';
@@ -170,6 +175,9 @@ final class Scanner {
 		$this->start  = microtime( true );
 		$limit        = $this->isScan ? $cfg['timeout'] : $cfg['estimate_timeout'];
 
+		$tag                = $cfg['short_tags'] ? OPEN_TAG_SHORT : OPEN_TAG;
+		$this->openTag      = '/' . $tag . '/i';
+		$this->sniffRegex   = '/\\A(?=[^\\x00]*\\z)[\\s\\S]*?' . $tag . '/i';
 		$this->timeoutLabel = $limit;
 		$this->deadline     = $this->start + $limit;
 		$this->listDeadline = $this->isScan ? $this->deadline : $this->deadline - min( CALIBRATION_RESERVE, $limit / 4 );
@@ -1108,7 +1116,7 @@ final class Scanner {
 			$rest = substr( $head, strlen( $m[0] ) );
 			$read = strlen( $head );
 			while ( true ) {
-				if ( preg_match( '/<\?(?:php(?:\s|\z)|=)/i', $rest ) ) {
+				if ( preg_match( $this->openTag, $rest ) ) {
 					$ok = false;
 					break;
 				}
@@ -1144,8 +1152,8 @@ final class Scanner {
 		}
 		$head = fread( $fh, SNIFF_BYTES );
 		fclose( $fh );
-		// SNIFF_REGEX is the rule the manifest publishes; the second match only finds where the tag starts.
-		if ( false === $head || ! preg_match( SNIFF_REGEX, $head ) || ! preg_match( '/<\?(?:php(?:\s|\z)|=)/i', $head, $m, PREG_OFFSET_CAPTURE ) ) {
+		// sniffRegex is the rule the manifest publishes; the second match only finds where the tag starts.
+		if ( false === $head || ! preg_match( $this->sniffRegex, $head ) || ! preg_match( $this->openTag, $head, $m, PREG_OFFSET_CAPTURE ) ) {
 			return null;
 		}
 		return preg_match( '/\A(?:\xEF\xBB\xBF)?(?:#![^\n]*\n)?\s*\z/', substr( $head, 0, $m[0][1] ) ) ? 'code' : 'mixed';
@@ -1943,7 +1951,7 @@ final class Scanner {
 			'phar_regex'                  => PHAR_REGEX,
 			'sniff'                       => [
 				'bytes'              => SNIFF_BYTES,
-				'regex'              => SNIFF_REGEX,
+				'regex'              => $this->sniffRegex,
 				'exclude_extensions' => array_merge( NO_SNIFF_EXTENSIONS, BACKUP_EXTENSIONS ),
 				'scope'              => 'except_skipped_dirs',
 				'skipped_dirs'       => array_values( array_unique( array_map( 'manifest_path', $this->skippedDirs ) ) ),
@@ -2200,6 +2208,7 @@ final class Scanner {
 
 		$cmd = [
 			PHP_BINARY, '-d', 'memory_limit=' . $memory, '-d', 'display_errors=stderr', '-d', 'log_errors=0',
+			'-d', 'short_open_tag=' . (int) $this->cfg['short_tags'],
 			PHPCS_BIN,
 			'--standard=' . ( 'php' === $this->cfg['site_type'] ? 'PHPCompatibility' : 'PHPCompatibilityWP' ) . ',' . SNIFFS_DIR,
 			'--runtime-set', 'testVersion', $this->cfg['version'],
@@ -2333,8 +2342,8 @@ final class Scanner {
 			}
 		);
 		$args  = array_merge( $args, [ '-d', 'disable_functions=' . implode( ',', array_keys( $later ) ) ] );
-		// EE's php images turn short tags off; on, PHP would parse a template's `<?xml` as code.
-		$cmd = array_merge( [ PHP_BINARY, '-d', 'short_open_tag=0' ], $args, [ '-l' ], $paths );
+		// The site's setting (EE's images turn it off): on, PHP parses a template's `<?xml` as code.
+		$cmd = array_merge( [ PHP_BINARY, '-d', 'short_open_tag=' . (int) $this->cfg['short_tags'] ], $args, [ '-l' ], $paths );
 		$res = $this->runTimed( $cmd, $cap, [ 0 => [ 'file', '/dev/null', 'r' ], 1 => [ 'file', '/dev/null', 'w' ], 2 => [ 'file', $err, 'w' ] ] );
 
 		$res['stderr'] = $res['timeout'] ? '' : (string) file_get_contents( $err, false, null, 0, 65536 );
@@ -2352,7 +2361,7 @@ final class Scanner {
 		if ( 255 !== $res['rc'] ) {
 			return 'error';
 		}
-		// The path PHP appends to the message, not the one inside `(previously declared in <path>:2)`.
+		// The path PHP appends to the message, not the one in its note on the earlier declaration.
 		$text = (string) preg_replace( '/ in ' . preg_quote( $real, '/' ) . '(?=(?: on line \d+)?$)/', '', trim( $res['stderr'] ) );
 		// A redeclared function parsed, so it is a finding on any target.
 		$redeclare = (bool) preg_match( '/^Fatal error: Cannot redeclare (?:function )?\w+\(\)/', $text );
@@ -2939,7 +2948,7 @@ function parse_args( array $argv, array &$cfg ): void {
 	}
 }
 
-/** COMPAT_SERVED, COMPAT_REQUIRE, COMPAT_EXTRA_ROOTS and COMPAT_WP_SUPPORTED: what EE tells the scanner about the site. */
+/** COMPAT_SERVED, COMPAT_REQUIRE, COMPAT_EXTRA_ROOTS, COMPAT_WP_SUPPORTED and COMPAT_SHORT_OPEN_TAG: what EE tells the scanner about the site. */
 function parse_contract_env( array &$cfg ): void {
 	// False when absent: a v3.11.1 call, unlike an empty value.
 	$cfg['served'] = getenv( 'COMPAT_SERVED' );
@@ -2955,6 +2964,11 @@ function parse_contract_env( array &$cfg ): void {
 		}
 		$cfg['extra_roots'][] = $root;
 	}
+	$short = (string) getenv( 'COMPAT_SHORT_OPEN_TAG' );
+	if ( ! in_array( $short, [ '', '0', '1' ], true ) ) {
+		throw new BadArgs( 'COMPAT_SHORT_OPEN_TAG must be 0 or 1' );
+	}
+	$cfg['short_tags']   = '1' === $short;
 	$supported           = (string) getenv( 'COMPAT_WP_SUPPORTED' );
 	$cfg['wp_supported'] = '' === $supported ? [] : explode( ',', $supported );
 	foreach ( $cfg['wp_supported'] as $branch ) {

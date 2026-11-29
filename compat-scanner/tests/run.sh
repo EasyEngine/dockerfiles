@@ -446,6 +446,11 @@ lintnames_fixture "$WORK/lintnames"
 scan lintnames "$WORK/lintnames" php /var/www/htdocs 8.4 600
 scan lintnames-80 "$WORK/lintnames" php /var/www/htdocs 8.0 600
 
+# short_open_tag as EE reads it from the site (default off, as in EE's images).
+shorttag_fixture "$WORK/shorttag"
+scan shorttag "$WORK/shorttag" php /var/www/htdocs 8.4 600
+scan shorttag-on "$WORK/shorttag" php /var/www/htdocs 8.4 600 -e COMPAT_SHORT_OPEN_TAG=1
+
 # Quick runs one after another (a lint per file) stay within a small pids limit; a lint the deadline ends is a timeout.
 burst_fixture "$WORK/burst"
 scan burst "$WORK/burst" php /var/www/htdocs 8.4 600 --pids-limit 8
@@ -481,6 +486,7 @@ done
 scan badargs-served "$WORK/wp" wp /var/www/htdocs 8.4 600 -e COMPAT_SERVED=/etc
 scan badargs-supported "$WORK/wp" wp /var/www/htdocs 8.4 600 -e COMPAT_WP_SUPPORTED=6
 scan badargs-roots "$WORK/wp" wp /var/www/htdocs 8.4 600 -e COMPAT_EXTRA_ROOTS=/var/www/x
+scan badargs-short "$WORK/wp" wp /var/www/htdocs 8.4 600 -e COMPAT_SHORT_OPEN_TAG=on
 
 # An estimate keeps time for calibration: throttled, the listing of 20,000 files can't finish in its share of 1 s.
 estimate est-listing "$WORK/wide" wp /var/www/htdocs 8.4 -e COMPAT_ESTIMATE_TIMEOUT=1 --cpus 0.05

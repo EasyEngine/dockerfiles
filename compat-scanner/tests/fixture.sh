@@ -1347,3 +1347,13 @@ function p_tw() {}'
 	printf '<?php\n#[Production]\ndefine( "A", 1 );\n' > "$h/broken.php"
 	chmod -R a+rX "$1"
 }
+
+# shorttag_fixture <app-dir>: a php site with `<?` blocks, which run only where short_open_tag is on: in a code file, and
+# in a template that starts with one.
+shorttag_fixture() {
+	local h="$1/htdocs"
+	php_file "$h/index.php" 'echo 1;'
+	printf '<html>\n<? $x = each( $a ); ?>\n</html>\n' > "$h/short.php"
+	mkdir -p "$h/views" && printf '<? $y = each( $b ); ?>\n' > "$h/views/short.tpl"
+	chmod -R a+rX "$1"
+}

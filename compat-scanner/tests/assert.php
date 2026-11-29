@@ -1046,6 +1046,9 @@ eq( $ln80, [ 'nv.php', 'nw.php', 'ro.php' ], 'lintnames-80: names PHP 8.0 takes 
 $tw = comp_of( report( 'lintnames' ), 'other', '' )['findings'] ?? [];
 eq( end( $tw )['message'] ?? null, 'Fatal error: Cannot redeclare function p_tw() (previously declared in /var/www/htdocs/tw.php:2)', 'lintnames: the lint message keeps the earlier declaration\'s place' );
 
+eq( [ counts( 'shorttag' ), finding_files( report( 'shorttag' ) ) ], [ [ 'ok', true, 0, 2, 0 ], [] ], 'shorttag: with short tags off, `<?` blocks are text' );
+eq( finding_files( report( 'shorttag-on' ) ), [ 'directory:views::short.tpl', 'other:::short.php' ], 'shorttag-on: with short tags on, `<?` blocks are code, in any file' );
+
 eq( counts( 'burst' ), [ 'ok', false, 2, 402, 0 ], 'burst: a lint per file, one after another, stays within a pids limit of 8' );
 tool_error( 'slowlint', 'timed out after 2 s at htdocs/big.tpl', 1 );
 
@@ -1072,6 +1075,7 @@ eq( $entry[2] ?? null, 'memory_limit=1G', 'image: the entrypoint\'s memory limit
 tool_error( 'badargs-served', 'bad arguments: COMPAT_SERVED must be', 2, false );
 tool_error( 'badargs-supported', 'bad arguments: COMPAT_WP_SUPPORTED must be', 2, false );
 tool_error( 'badargs-roots', 'bad arguments: COMPAT_EXTRA_ROOTS must be', 2, false );
+tool_error( 'badargs-short', 'bad arguments: COMPAT_SHORT_OPEN_TAG must be', 2, false );
 
 echo "\n", $count - $fails, '/', $count, " checks passed\n";
 exit( $fails ? 1 : 0 );
