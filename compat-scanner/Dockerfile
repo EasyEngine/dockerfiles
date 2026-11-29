@@ -28,5 +28,6 @@ COPY bin/ /opt/compat-scanner/bin/
 COPY src/ /opt/compat-scanner/src/
 
 USER 33:33
-# Above EE's 1g container limit, so the time limit, not PHP's, ends a scan of millions of files; still a bound elsewhere.
-ENTRYPOINT ["php", "-d", "memory_limit=2G", "-d", "display_errors=stderr", "/opt/compat-scanner/bin/compat-scanner.php"]
+# Room for millions of listed files, yet below EE's 2g container limit, so PHP's own error (a tool_error), not a silent
+# OOM kill, ends a scan that outgrows it. 1536M, not 1.5G, which PHP reads as 1G.
+ENTRYPOINT ["php", "-d", "memory_limit=1536M", "-d", "display_errors=stderr", "/opt/compat-scanner/bin/compat-scanner.php"]
