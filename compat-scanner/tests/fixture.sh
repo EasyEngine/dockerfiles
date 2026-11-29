@@ -1357,3 +1357,20 @@ shorttag_fixture() {
 	mkdir -p "$h/views" && printf '<? $y = each( $b ); ?>\n' > "$h/views/short.tpl"
 	chmod -R a+rX "$1"
 }
+
+# nativetables_fixture <app-dir>: a php site declaring names PHP added in 8.0 and 8.3 where nothing guards them: classes
+# and an interface at the top, functions in an include guard and in another function's body; and a class Attribute.
+nativetables_fixture() {
+	local h="$1/htdocs"
+	php_file "$h/valueerror.php" 'class ValueError extends Exception {}'
+	php_file "$h/stringable.php" 'interface Stringable {}'
+	php_file "$h/dateerror.php" 'class DateError extends Error {}'
+	php_file "$h/contains.php" 'if ( ! defined( "P_HELPERS" ) ) {
+	function str_contains( $h, $n ) { return false; }
+}'
+	php_file "$h/starts.php" 'function p_boot() {
+	function str_starts_with( $h, $n ) { return false; }
+}'
+	php_file "$h/attribute.php" 'class Attribute { public $name; }'
+	chmod -R a+rX "$1"
+}

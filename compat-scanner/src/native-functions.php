@@ -1,7 +1,14 @@
 <?php
-// Functions PHP itself has since 8.1, by the version that added them (php-src UPGRADING, matched against the official
-// images): a global declaration of one is fatal from that version on. Core, standard, json and mbstring only.
+// Functions PHP itself has since 8.0, by the version that added them (php-src UPGRADING, matched against the official images).
+// A global declaration of one is fatal from that version on. Core, standard, pcre, json and mbstring only.
 return [
+	'fdiv'                             => '8.0',
+	'get_debug_type'                   => '8.0',
+	'get_resource_id'                  => '8.0',
+	'preg_last_error_msg'              => '8.0',
+	'str_contains'                     => '8.0',
+	'str_ends_with'                    => '8.0',
+	'str_starts_with'                  => '8.0',
 	'array_is_list'                    => '8.1',
 	'enum_exists'                      => '8.1',
 	'fsync'                            => '8.1',

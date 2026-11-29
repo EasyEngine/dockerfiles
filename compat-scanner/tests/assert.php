@@ -1062,6 +1062,12 @@ foreach ( require '/t/guards.php' as list( $id, $php, $scanner ) ) {
 eq( [ $wrong, report( 'guards' )['not_checked'] ?? null ], [ [], [] ], 'guards: each shape reported exactly as tests/guards.php says' );
 eq( trim( raw( 'guards.truth' ) ), 'checked', 'guards: PHP 8.5.0 runs exactly the shapes tests/guards.php says it runs' );
 
+// PHP 8.0's names from 8.0 on, the date extension's 8.3 classes from 8.3; not Attribute, which symfony/polyfill-php80 declares unguarded.
+$nt80 = [ 'other:::contains.php', 'other:::starts.php', 'other:::stringable.php', 'other:::valueerror.php' ];
+foreach ( [ '7.4' => [], '8.0' => $nt80, '8.3' => array_merge( [ 'other:::contains.php', 'other:::dateerror.php' ], array_slice( $nt80, 1 ) ) ] as $v => $want ) {
+	eq( finding_files( report( "nativetables-$v" ) ), $want, "nativetables-$v: names native in the target, declared unguarded" );
+}
+
 eq( [ counts( 'shorttag' ), finding_files( report( 'shorttag' ) ) ], [ [ 'ok', true, 0, 2, 0 ], [] ], 'shorttag: with short tags off, `<?` blocks are text' );
 eq( finding_files( report( 'shorttag-on' ) ), [ 'directory:views::short.tpl', 'other:::short.php' ], 'shorttag-on: with short tags on, `<?` blocks are code, in any file' );
 

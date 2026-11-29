@@ -455,6 +455,10 @@ scan guards "$WORK/guards" php /var/www/htdocs 8.5 600
 docker run --rm --network none --mount "type=bind,src=$HERE/guards.php,dst=/t/guards.php,readonly" \
 	php:8.5.0-cli php /t/guards.php truth > "$RES/guards.truth" 2>&1 || true
 
+# Names PHP added in 8.0 and 8.3, declared unguarded.
+nativetables_fixture "$WORK/nativetables"
+for v in 7.4 8.0 8.3; do scan "nativetables-$v" "$WORK/nativetables" php /var/www/htdocs "$v" 600; done
+
 # short_open_tag as EE reads it from the site (default off, as in EE's images).
 shorttag_fixture "$WORK/shorttag"
 scan shorttag "$WORK/shorttag" php /var/www/htdocs 8.4 600
