@@ -134,6 +134,26 @@ if ( 'write' === ( $argv[1] ?? '' ) ) {
 		}
 	}
 } elseif ( 'truth' === ( $argv[1] ?? '' ) ) {
+	// The error each fatal row must stop with, by id, else by the id's first part: a parse error or an unrelated fatal fails the row.
+	$fatal = [
+		'e'                 => 'Call to undefined function each\(\)',
+		'l'                 => 'Call to undefined function array_is_list\(\)',
+		'n'                 => 'Class "Fiber" not found',
+		'r'                 => 'Class "Random\\\\Randomizer" not found',
+		's'                 => "Interface 'Stringable' not found",
+		'w'                 => "Class 'WeakMap' not found",
+		'v-trait'           => 'Cannot instantiate trait ValueError',
+		'v-interface'       => 'Cannot instantiate interface UnhandledMatchError',
+		'k'                 => 'Undefined constant "INTL_IDNA_VARIANT_2003"',
+		// The guard skips the wrapper's declaration, so the call to the wrapper fails first.
+		'e-wrapper'         => 'Call to undefined function p_w\(\)',
+		'e-wrapper-class'   => 'Class "P_W" not found',
+		'e-wrapper-ver'     => 'Call to undefined function p_v\(\)',
+		'e-wrapper-closure' => 'Value of type null is not callable',
+		'e-wrapper-arrow'   => 'Value of type null is not callable',
+		'k-fn-body'         => 'Call to undefined function p_kb\(\)',
+		'k-fn-default'      => 'Call to undefined function p_kd\(\)',
+	];
 	foreach ( $rows as list( $id, $target, $php, , $code ) ) {
 		if ( $target !== $argv[2] ) {
 			continue;
@@ -151,7 +171,10 @@ if ( 'write' === ( $argv[1] ?? '' ) ) {
 			}
 			exec( 'php -d error_reporting=-1 -d display_errors=1 ' . escapeshellarg( $tmp ) . ' 2>&1', $out, $rc );
 			$got = preg_grep( '/^(PHP )?Deprecated: /', $out ) ? 'deprecated' : 'ok';
-			$got = 0 === $rc ? $got : 'fatal';
+			$why = $fatal[ $id ] ?? $fatal[ strtok( $id, '-' ) ] ?? null;
+			if ( 0 !== $rc ) {
+				$got = null !== $why && preg_grep( "/Fatal error: .*$why/", $out ) ? 'fatal' : 'fatal with ' . implode( ' ', preg_grep( '/\S/', $out ) );
+			}
 			if ( $got !== $php ) {
 				echo "$id: PHP " . PHP_VERSION . " says $got, the table $php\n";
 			}

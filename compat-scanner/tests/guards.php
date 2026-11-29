@@ -148,6 +148,15 @@ if ( 'write' === ( $argv[1] ?? '' ) ) {
 		}
 	}
 } elseif ( 'truth' === ( $argv[1] ?? '' ) ) {
+	// The error each fatal row must stop with, by id, else by the id's first part: a parse error or an unrelated fatal fails the row.
+	$fatal = [
+		'f'                       => 'Cannot redeclare function array_first\(\)',
+		'c'                       => 'Cannot redeclare class NoDiscard',
+		'c-interface-wrong-check' => 'Cannot redeclare interface UnitEnum',
+		'j'                       => 'Cannot redeclare (function )?json_validate\(\)',
+		// The guard skips the wrapper's declaration, so the call to the wrapper fails first.
+		'f-in-guarded-function'   => 'Call to undefined function p_decl\(\)',
+	];
 	foreach ( $rows as list( $id, $target, $php, , $code ) ) {
 		if ( $target !== $argv[2] ) {
 			continue;
@@ -164,7 +173,11 @@ if ( 'write' === ( $argv[1] ?? '' ) ) {
 				continue;
 			}
 			exec( 'php ' . escapeshellarg( $tmp ) . ' 2>&1', $out, $rc );
-			$got = 0 === $rc ? 'ok' : 'fatal';
+			$why = $fatal[ $id ] ?? $fatal[ strtok( $id, '-' ) ] ?? null;
+			$got = 'ok';
+			if ( 0 !== $rc ) {
+				$got = null !== $why && preg_grep( "/Fatal error: .*$why/", $out ) ? 'fatal' : 'fatal with ' . implode( ' ', preg_grep( '/\S/', $out ) );
+			}
 			if ( $got !== $php ) {
 				echo "$id: PHP " . PHP_VERSION . " says $got, the table $php\n";
 			}
