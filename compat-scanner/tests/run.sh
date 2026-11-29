@@ -516,6 +516,16 @@ scan shortrootsub "$WORK/shortrootsub" php /var/www/htdocs 8.0 600
 scan shortrootsub-on "$WORK/shortrootsub" php /var/www/htdocs 8.0 600 -e COMPAT_SHORT_OPEN_TAG=1
 shortcase_fixture "$WORK/shortcase"
 scan shortcase-on "$WORK/shortcase" php /var/www/htdocs 8.0 600 -e COMPAT_SHORT_OPEN_TAG=1
+for d in app zz; do
+	shortlink_fixture "$WORK/shortlink-$d" "$d" On
+	scan "shortlink-$d" "$WORK/shortlink-$d" php /var/www/htdocs 8.0 600 -e COMPAT_SERVED=/var/www/htdocs/public
+	shortshared_fixture "$WORK/shortshared-$d" "$d"
+	scan "shortshared-$d" "$WORK/shortshared-$d" php /var/www/htdocs 8.0 600 -e COMPAT_SERVED=/var/www/htdocs/public
+done
+shortlink_fixture "$WORK/shortlinkoff" app Off
+shortwplink_fixture "$WORK/shortwplink"
+scan shortwplink "$WORK/shortwplink" wp /var/www/htdocs 8.0 600 -e COMPAT_WP_SUPPORTED=6.8
+scan shortlinkoff-on "$WORK/shortlinkoff" php /var/www/htdocs 8.0 600 -e COMPAT_SERVED=/var/www/htdocs/public -e COMPAT_SHORT_OPEN_TAG=1
 for v in flat release; do shortiniwp_fixture "$WORK/shortiniwp-$v" "$v"; done
 scan shortiniwp-flat "$WORK/shortiniwp-flat" wp /var/www/htdocs 8.0 600 -e COMPAT_WP_SUPPORTED=6.8
 scan shortiniwp-release "$WORK/shortiniwp-release" wp /var/www/htdocs/current 8.0 600 -e COMPAT_WP_SUPPORTED=6.8

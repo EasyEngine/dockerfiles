@@ -1193,6 +1193,14 @@ foreach ( [ 'shortrootsub', 'shortrootsub-on' ] as $name ) {
 	eq( finding_files( report( $name ) ), [ 'directory:sub::on.php', 'other:::top.php' ], "$name: a deeper On counts over the doc root's Off" );
 }
 eq( [ finding_files( report( 'shortcase-on' ) ), report( 'shortcase-on' )['not_checked'] ?? null ], [ [ 'other:::top.php' ], [] ], 'shortcase-on: PHP ignores a mis-cased .user.ini key, so the default On holds and nothing is prepended' );
+foreach ( [ 'app' => 'directory:app::public/view.php', 'zz' => 'directory:public::view.php' ] as $d => $file ) {
+	eq( finding_files( report( "shortlink-$d" ) ), [ $file ], "shortlink-$d: the On of a linked doc root's .user.ini counts whichever name the walk reaches first" );
+}
+foreach ( [ 'app' => 'directory:app::view.php', 'zz' => 'directory:public::shared/view.php' ] as $d => $file ) {
+	eq( finding_files( report( "shortshared-$d" ) ), [ $file ], "shortshared-$d: a .user.ini On in a directory linked in below the doc root counts" );
+}
+eq( finding_files( report( 'shortwplink' ) ), [ 'plugin:p::view.php' ], 'shortwplink: a .user.ini On in a plugin linked in from outside the doc root counts' );
+eq( finding_files( report( 'shortlinkoff-on' ) ), [], "shortlinkoff-on: a linked doc root's .user.ini Off holds over the default" );
 foreach ( [ 'shortiniwp-flat', 'shortiniwp-release' ] as $name ) {
 	eq( finding_files( report( $name ) ), [ 'plugin:p::view.php' ], "$name: a WordPress root's .user.ini turns short tags on for its plugins" );
 }

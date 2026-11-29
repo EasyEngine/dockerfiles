@@ -1420,6 +1420,32 @@ shortcase_fixture() {
 	printf '<html>\n<? $x = each( $a ); ?>\n' > "$h/top.php"
 	chmod -R a+rX "$1"
 }
+# shortlink_fixture <app-dir> <dir> <On|Off>: the doc root htdocs/public links to <dir>/public, whose .user.ini sets short_open_tag; the walk may reach either name first.
+shortlink_fixture() {
+	local h="$1/htdocs"
+	mkdir -p "$h/$2/public" && ln -s "$2/public" "$h/public"
+	printf 'short_open_tag = %s\n' "$3" > "$h/$2/public/.user.ini"
+	printf '<html>\n<? $x = each( $a ); ?>\n' > "$h/$2/public/view.php"
+	chmod -R a+rX "$1"
+}
+# WordPress whose plugin p links to /var/www/shared/p, outside htdocs, where a .user.ini turns short tags on.
+shortwplink_fixture() {
+	local h="$1/htdocs"
+	wp_core "$h" 6.8.3
+	mkdir -p "$1/shared/p" "$h/wp-content/plugins" && ln -s ../../../shared/p "$h/wp-content/plugins/p"
+	printf 'short_open_tag = On\n' > "$1/shared/p/.user.ini"
+	php_file "$1/shared/p/p.php" '/* Plugin Name: P */'
+	printf '<html>\n<? $x = each( $a ); ?>\n' > "$1/shared/p/view.php"
+	chmod -R a+rX "$1"
+}
+# shortshared_fixture <app-dir> <dir>: htdocs/public/shared links to htdocs/<dir>, whose .user.ini turns short tags on for scripts requested through the link.
+shortshared_fixture() {
+	local h="$1/htdocs"
+	mkdir -p "$h/public" "$h/$2" && ln -s "../$2" "$h/public/shared"
+	printf 'short_open_tag = On\n' > "$h/$2/.user.ini"
+	printf '<html>\n<? $x = each( $a ); ?>\n' > "$h/$2/view.php"
+	chmod -R a+rX "$1"
+}
 # gatechain_fixture <app-dir>: package files loaded only from the next minors on through if/elseif chains (PHP 8.4 syntax in x.php, a PHP 8.2 class in b81.php), and loads that don't gate them.
 gatechain_fixture() {
 	local v="$1/htdocs/vendor" d

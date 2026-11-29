@@ -161,8 +161,10 @@ final class Scanner {
 	private $skippedDirs = [];
 	/** @var string A PHP open tag, as a regex. */
 	private $openTag;
-	/** @var array<string,bool> short_open_tag of the .user.ini files that set it, by their directory as walked. */
+	/** @var array<string,bool> short_open_tag of the .user.ini files that set it, by the real path of their directory and the path as walked. */
 	private $shortIni = [];
+	/** @var array<string,string> Real targets of the links to directories met, by the link's real directory and name. */
+	private $dirLinks = [];
 	/** @var bool short_open_tag PHPCS and the lint check every file with. */
 	private $short = false;
 	/** @var array<string,bool> The classes and interfaces the scanned files declare where that runs on the target, keyed as the PHPCS report names them. */
@@ -362,8 +364,12 @@ final class Scanner {
 				$value = preg_match( '/^\s*(?:\[[^\]]*\]\s*)*' . $keys . '\s*=(.*)$/', $part, $m ) ? ini_value( $m[2] ) : '';
 				$key   = $m[1] ?? '';
 				if ( 'short_open_tag' === $key ) {
+					$dir = (string) $this->resolve( dirname( $path ) );
 					// PHP's boolean: on, yes or true, else the number (an unquoted Off reads as '').
-					$this->shortIni[ dirname( $path ) ] = in_array( strtolower( $value ), [ 'on', 'yes', 'true' ], true ) || 0 !== (int) $value;
+					$on = in_array( strtolower( $value ), [ 'on', 'yes', 'true' ], true ) || 0 !== (int) $value;
+					// The doc root's own value is matched by real path, an On below it by either name.
+					$this->shortIni[ $dir ]             = $on;
+					$this->shortIni[ dirname( $path ) ] = $on;
 					continue;
 				}
 				if ( '' === $value || ( 'zend.multibyte' === $key && '0' === $value ) ) {
@@ -906,6 +912,9 @@ final class Scanner {
 		}
 
 		if ( is_dir( $real ) ) {
+			if ( is_link( $path ) ) {
+				$this->dirLinks[ $this->resolve( dirname( $path ) ) . '/' . $name ] = $real;
+			}
 			if ( $this->markDir( $real ) ) {
 				$this->walk( $path, $comp );
 			}
@@ -1761,19 +1770,36 @@ final class Scanner {
 	}
 
 	/**
-	 * short_open_tag for every file, unless the pool locks it: on when the doc root's value (its .user.ini, else the default) is on or any .user.ini below the doc root turns it on. PHP-FPM applies the requested script's chain, and that script may include any file of the site.
+	 * short_open_tag for every file, unless the pool locks it: on when the doc root's value (its .user.ini, else the default) is on or any .user.ini below the doc root, by either name or through a link in it, turns it on. PHP-FPM applies the requested script's chain, and that script may include any file of the site.
 	 */
 	private function shortTags(): bool {
 		$root = is_string( $this->cfg['served'] ) && '' !== $this->cfg['served'] ? $this->cfg['served'] : $this->cfg['path'];
 		if ( $this->cfg['short_locked'] ) {
 			return $this->cfg['short_tags'];
 		}
-		foreach ( $this->shortIni as $dir => $on ) {
-			if ( $on && 0 === strpos( $dir . '/', $root . '/' ) && $dir !== $root ) {
-				return true;
+		$real = $this->pins[ $root ] ?: $root;
+		$on   = array_keys( $this->shortIni, true, true );
+		foreach ( $on ? array_merge( [ $root ], $this->rootTops( $real ) ) : [] as $top ) {
+			foreach ( $on as $dir ) {
+				if ( 0 === strpos( $dir . '/', $top . '/' ) ) {
+					return true;
+				}
 			}
 		}
-		return $this->shortIni[ $root ] ?? $this->cfg['short_tags'];
+		return $this->shortIni[ $real ] ?? $this->cfg['short_tags'];
+	}
+
+	/** The real doc root and the real targets of the links to directories below it, through which PHP spells request paths too. */
+	private function rootTops( string $root ): array {
+		$tops = [ $root ];
+		for ( $i = 0; $i < count( $tops ); $i++ ) {
+			foreach ( $this->dirLinks as $link => $target ) {
+				if ( 0 === strpos( $link, $tops[ $i ] . '/' ) && ! in_array( $target, $tops, true ) ) {
+					$tops[] = $target;
+				}
+			}
+		}
+		return $tops;
 	}
 
 	/** Steps 2 to 4 for one file. */
