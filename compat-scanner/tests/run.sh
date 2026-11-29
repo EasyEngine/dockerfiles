@@ -511,6 +511,7 @@ shortdeep_fixture "$WORK/shortdeep"
 scan shortdeep "$WORK/shortdeep" php /var/www/htdocs 8.0 600
 shortrootoff_fixture "$WORK/shortrootoff"
 scan shortrootoff-on "$WORK/shortrootoff" php /var/www/htdocs 8.0 600 -e COMPAT_SHORT_OPEN_TAG=1
+scan shortrootoff-unsure "$WORK/shortrootoff" php /var/www/htdocs 8.0 600 -e COMPAT_SHORT_OPEN_TAG=1 -e COMPAT_SERVED=
 shortrootoff_fixture "$WORK/shortrootsub" sub
 scan shortrootsub "$WORK/shortrootsub" php /var/www/htdocs 8.0 600
 scan shortrootsub-on "$WORK/shortrootsub" php /var/www/htdocs 8.0 600 -e COMPAT_SHORT_OPEN_TAG=1

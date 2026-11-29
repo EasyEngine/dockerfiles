@@ -1770,7 +1770,7 @@ final class Scanner {
 	}
 
 	/**
-	 * short_open_tag for every file, unless the pool locks it: on when the doc root's value (its .user.ini, else the default) is on or any .user.ini below the doc root, by either name or through a link in it, turns it on. PHP-FPM applies the requested script's chain, and that script may include any file of the site.
+	 * short_open_tag for every file, unless the pool locks it: on when the doc root's value (its .user.ini, else the default; only the default when COMPAT_SERVED is empty) is on or any .user.ini below the doc root, by either name or through a link in it, turns it on. PHP-FPM applies the requested script's chain, and that script may include any file of the site.
 	 */
 	private function shortTags(): bool {
 		$root = is_string( $this->cfg['served'] ) && '' !== $this->cfg['served'] ? $this->cfg['served'] : $this->cfg['path'];
@@ -1785,6 +1785,10 @@ final class Scanner {
 					return true;
 				}
 			}
+		}
+		// COMPAT_SERVED empty: the real doc root may lie deeper, where the scan path's Off doesn't apply.
+		if ( '' === $this->cfg['served'] ) {
+			return $this->cfg['short_tags'];
 		}
 		return $this->shortIni[ $real ] ?? $this->cfg['short_tags'];
 	}

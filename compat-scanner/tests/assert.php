@@ -1189,6 +1189,7 @@ eq( finding_files( report( 'shortini' ) ), $want, 'shortini: short tags on where
 $want = [ 'directory:sub::off/below.php', 'directory:sub::on.php', 'other:::top.php' ];
 eq( finding_files( report( 'shortdeep' ) ), $want, 'shortdeep: a .user.ini that turns short tags on anywhere below the doc root counts for every file' );
 eq( finding_files( report( 'shortrootoff-on' ) ), [], "shortrootoff-on: the doc root's .user.ini Off holds over the default" );
+eq( finding_files( report( 'shortrootoff-unsure' ) ), [ 'directory:sub::on.php', 'other:::top.php' ], "shortrootoff-unsure: with COMPAT_SERVED empty the doc root may lie deeper, so the scan path's Off doesn't hold over the default" );
 foreach ( [ 'shortrootsub', 'shortrootsub-on' ] as $name ) {
 	eq( finding_files( report( $name ) ), [ 'directory:sub::on.php', 'other:::top.php' ], "$name: a deeper On counts over the doc root's Off" );
 }
