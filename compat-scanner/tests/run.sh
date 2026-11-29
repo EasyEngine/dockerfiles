@@ -402,9 +402,11 @@ scan require "$WORK/require" wp /var/www/htdocs 8.4 600 \
 longline_fixture "$WORK/longline"
 ENTRY_MEMORY=32M scan longline "$WORK/longline" php /var/www/htdocs 8.4 600 -e COMPAT_WP_SUPPORTED=6.8
 
-# Each line style of a .user.ini PHP reads.
+# Each line style of a .user.ini PHP reads; a .user.ini is read though another name of it is listed first.
 userini_fixture "$WORK/userini"
 scan userini "$WORK/userini" php /var/www/htdocs 8.4 600
+inialias_fixture "$WORK/inialias"
+scan inialias "$WORK/inialias" php /var/www/htdocs 8.4 600
 
 # A .user.ini in core, which the walk leaves out, is still read; one in an old release nginx doesn't serve isn't.
 coreini_fixture "$WORK/coreini"

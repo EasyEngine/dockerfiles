@@ -114,6 +114,8 @@ final class Scanner {
 	private $seenDirs = [];
 	/** @var array<int,array<int,bool>> Listed files by device and inode. */
 	private $seenFiles = [];
+	/** @var array<int,array<int,bool>> .user.ini files read, by device and inode: another name of one may be code. */
+	private $seenInis = [];
 	/** @var array<string,string|false> Real paths of the site path and content root when listed. */
 	private $pins = [];
 	/** @var int */
@@ -281,7 +283,12 @@ final class Scanner {
 				if ( is_dir( $path ) && ! is_link( $path ) ) {
 					$stack[] = $path;
 				} elseif ( '.user.ini' === $name ) {
-					$this->userIniOnce( $path, (string) @realpath( $path ) );
+					$real = $this->resolve( $path );
+					if ( null === $real ) {
+						$this->notChecked( $this->comp( 'other', '', null, MOUNT_ROOT ), $path, 'unreadable', $path );
+					} else {
+						$this->userIniOnce( $path, $real );
+					}
 				}
 			}
 		}
@@ -290,10 +297,10 @@ final class Scanner {
 	/** userIni() once per file, whichever route reaches it. */
 	private function userIniOnce( string $path, string $real ): void {
 		$st = @stat( $real );
-		if ( false === $st || isset( $this->seenFiles[ $st['dev'] ][ $st['ino'] ] ) ) {
+		if ( false === $st || isset( $this->seenInis[ $st['dev'] ][ $st['ino'] ] ) ) {
 			return;
 		}
-		$this->seenFiles[ $st['dev'] ][ $st['ino'] ] = 'ini';
+		$this->seenInis[ $st['dev'] ][ $st['ino'] ] = true;
 		$this->userIni( $path, $real );
 	}
 
@@ -860,11 +867,11 @@ final class Scanner {
 		if ( false === $st || 0100000 !== ( $st['mode'] & 0170000 ) ) {
 			return;
 		}
-		if ( isset( $this->seenFiles[ $st['dev'] ][ $st['ino'] ] ) ) {
-			return;
-		}
 		if ( '.user.ini' === $name ) {
 			$this->userIniOnce( $path, $real );
+			return;
+		}
+		if ( isset( $this->seenFiles[ $st['dev'] ][ $st['ino'] ] ) ) {
 			return;
 		}
 

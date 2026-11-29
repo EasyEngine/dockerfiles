@@ -1003,7 +1003,8 @@ userini_fixture() {
 }
 
 # coreini_fixture <app-dir>: a WordPress CI/CD site, htdocs/current -> releases/2, with a .user.ini in the live core, in
-# the core of an install below it and in the old release (never served), each prepending a file there.
+# the core of an install below it and in the old release (never served), each prepending a file there; and a .user.ini
+# link in each core that dangles or leaves /var/www.
 coreini_fixture() {
 	local h="$1/htdocs" r
 	for r in 1 2; do wp_core "$h/releases/$r" 6.8.3 && php_file "$h/releases/$r/index.php" 'echo 1;'; done
@@ -1012,6 +1013,8 @@ coreini_fixture() {
 	wp_core "$h/releases/2/blog" 6.8.1
 	printf 'auto_prepend_file = /var/www/htdocs/current/blog/wp-includes/boot.php\n' > "$h/releases/2/blog/wp-includes/.user.ini"
 	php_file "$h/releases/1/boot.php" 'each( $a );'
+	ln -s /var/www/nowhere.ini "$h/releases/2/wp-includes/.user.ini"
+	ln -s /etc/passwd "$h/releases/2/blog/wp-admin/.user.ini"
 	printf 'auto_prepend_file = /var/www/htdocs/releases/1/boot.php\n' > "$h/releases/1/.user.ini"
 	ln -s releases/2 "$h/current"
 	chmod -R a+rX "$1"
@@ -1158,4 +1161,15 @@ contentout_fixture() {
 	esac
 	php_file "$c/wp-content/plugins/p/p.php" '/* Plugin Name: P */'
 	chmod -R a+rX "$a"
+}
+
+# inialias_fixture <app-dir>: a php site whose .user.ini, prepending a file the scan doesn't read, has a code-named hard
+# link listed before it.
+inialias_fixture() {
+	local h="$1/htdocs"
+	php_file "$h/index.php" 'echo 1;'
+	mkdir -p "$h/alias" && printf 'notes\n' > "$h/alias/pre.txt"
+	printf 'auto_prepend_file = /var/www/htdocs/alias/pre.txt\n' > "$h/alias/.user.ini"
+	ln "$h/alias/.user.ini" "$h/alias/-.php"
+	chmod -R a+rX "$1"
 }
