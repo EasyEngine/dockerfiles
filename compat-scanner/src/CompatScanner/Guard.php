@@ -7,6 +7,7 @@ namespace CompatScanner;
 
 use PHP_CodeSniffer\Files\File;
 use PHP_CodeSniffer\Util\Tokens;
+use PHPCSUtils\Utils\Namespaces;
 use PHPCSUtils\Utils\PassedParameters;
 
 final class Guard {
@@ -196,9 +197,26 @@ final class Guard {
 			return false;
 		}
 		$arg = PassedParameters::getParameter( $file, $op[0], 1, [ 'function', 'class', 'interface', 'enum' ] );
-		// 'name', "name" or name::class, each with an optional leading `\`.
-		$is = false !== $arg && preg_match( '/^(?:([\'"])\\\\{0,2}(\w+)\1|\\\\?(\w+)::class)$/i', $arg['clean'], $m );
-		return $is && strtolower( $m[2] . ( $m[3] ?? '' ) ) === strtolower( $name );
+		return false !== $arg && strtolower( (string) self::nameOf( $file, $arg['start'], $arg['clean'] ) ) === strtolower( $name );
+	}
+
+	/**
+	 * The full name an argument gives: 'name' or "name" (parts joined by `\` or `\\`, an optional leading one), or name::class resolved in its namespace (PHPCompatibility reports no new class whose short name a `use` statement imports); null for anything else.
+	 */
+	private static function nameOf( File $file, int $ptr, string $arg ): ?string {
+		if ( preg_match( '/^([\'"])(\\\\{0,2}(?:\w+\\\\{1,2})*\w+)\1$/', $arg, $m ) ) {
+			// In double quotes `\n`, `\r` and the like are escapes, not separators.
+			$escape = '"' === $m[1] && preg_match( '/\\\\[nrtvef0-7xu]/', str_replace( '\\\\', '', $m[2] ) );
+			return $escape ? null : ltrim( str_replace( '\\\\', '\\', $m[2] ), '\\' );
+		}
+		if ( ! preg_match( '/^(\\\\?)((?:\w+\\\\)*\w+)::class$/i', $arg, $m ) ) {
+			return null;
+		}
+		if ( '' !== $m[1] ) {
+			return $m[2];
+		}
+		$ns = Namespaces::determineNamespace( $file, $ptr );
+		return '' === $ns ? $m[2] : "$ns\\$m[2]";
 	}
 
 	/** Whether the tokens are exactly a call of one of $names, `\` allowed. */

@@ -50,6 +50,10 @@ class LinesReport implements Report {
 					if ( null !== $check ) {
 						$at  = $at ?? $this->positions( $phpcsFile );
 						$ptr = $at[ "$line:$column" ] ?? null;
+						// The message names a namespaced class in full; the source mangles its `\`.
+						if ( preg_match( '/\.New(?:Classes|Interfaces)\./', $message['source'] ) && preg_match( '/^The built-in (?:class|interface) \\\\?(\S+) is /', $message['message'], $c ) ) {
+							$name = strtolower( $c[1] );
+						}
 						// An extension's finding names its prefix; the function is the token it is on.
 						$name = $name ?? ( null === $ptr ? '' : ltrim( $phpcsFile->getTokens()[ $ptr ]['content'], '\\' ) );
 						// A deprecated name still exists on the target, so only a version test keeps its warning from firing.
@@ -57,9 +61,8 @@ class LinesReport implements Report {
 						if ( null !== $ptr && $this->guarded( $phpcsFile, $ptr, $checks, $name ) ) {
 							continue;
 						}
-						// The message names a namespaced class in full; the source mangles its `\`.
 						if ( preg_match( '/\.New(?:Classes|Interfaces)\./', $message['source'] ) ) {
-							$message['class'] = preg_match( '/^The built-in (?:class|interface) \\\\?(\S+) is /', $message['message'], $c ) ? strtolower( $c[1] ) : $name;
+							$message['class'] = $name;
 						}
 					}
 					$count++;
@@ -142,12 +145,13 @@ class LinesReport implements Report {
 			}
 			$name = (string) $phpcsFile->getDeclarationName( $ptr );
 			$ns   = Namespaces::determineNamespace( $phpcsFile, $ptr );
+			$full = '' === $ns ? $name : "$ns\\$name";
 			$runs = '' !== $name;
 			foreach ( array_keys( $token['conditions'] ) as $block ) {
-				$runs = $runs && ( T_NAMESPACE === $tokens[ $block ]['code'] || $this->holds( $phpcsFile, $block, $name ) );
+				$runs = $runs && ( T_NAMESPACE === $tokens[ $block ]['code'] || $this->holds( $phpcsFile, $block, $full ) );
 			}
 			if ( $runs ) {
-				$names[] = strtolower( '' === $ns ? $name : "$ns\\$name" );
+				$names[] = strtolower( $full );
 			}
 		}
 		return $names;

@@ -54,18 +54,30 @@ $rows = [
 	// PHPCompatibility flags `Fiber::class` in the condition itself, outside the block.
 	[ 'n-exists-class', '8.0', 'ok', 'reported', 'if ( class_exists( \\Fiber::class ) ) { ' . N . ' }' ],
 	[ 'n-declared-here', '8.0', 'fatal', 'reported', 'function p_f() { class Fiber {} }' . "\n" . N ],
+	// Random\Randomizer is new in 8.2: the guard names it in full.
+	[ 'r-exists', '8.0', 'ok', 'quiet', "if ( class_exists( 'Random\\Randomizer' ) ) { new \\Random\\Randomizer(); }" ],
+	[ 'r-exists-dq', '8.0', 'ok', 'quiet', 'if ( class_exists( "\\\\Random\\\\Randomizer" ) ) { new \\Random\\Randomizer(); }' ],
+	// PHPCompatibility flags Randomizer::class in the condition itself; the use in the block is dropped.
+	[ 'r-ns', '8.0', 'ok', 'reported', "namespace Random;\nif ( class_exists( Randomizer::class ) ) { new Randomizer(); }" ],
+	[ 'r-mangled', '8.0', 'fatal', 'reported', "class Random_Randomizer {}\nif ( class_exists( 'Random_Randomizer' ) ) { new \\Random\\Randomizer(); }" ],
 	// Not in PHP 7.4: Stringable.
 	[ 's-bare', '7.4', 'fatal', 'reported', "class P_S implements Stringable { public function __toString() { return ''; } }" ],
 	[ 's-exists', '7.4', 'ok', 'quiet', "if ( interface_exists( 'Stringable' ) ) { class P_T implements Stringable { public function __toString() { return ''; } } }" ],
+	// WeakMap is new in 8.0; X::class names the class of its namespace.
+	[ 'w-ns', '7.4', 'fatal', 'reported', "namespace P;\nclass WeakMap {}\nif ( class_exists( WeakMap::class ) ) { new \\WeakMap(); }" ],
 	// get_magic_quotes_gpc() is deprecated in 7.4: it exists, so only a version test keeps the deprecation away.
 	[ 'q-exists', '7.4', 'deprecated', 'reported', "if ( function_exists( 'get_magic_quotes_gpc' ) ) { get_magic_quotes_gpc(); }" ],
 	[ 'q-ver', '7.4', 'ok', 'quiet', 'if ( PHP_VERSION_ID < 70400 ) { get_magic_quotes_gpc(); }' ],
 ];
 
+// A namespace declaration stays first.
+$source = static function ( $code ) {
+	return "<?php\n" . preg_replace( '/^(namespace \w+;\n)?/', "\$1\$a = [ 1 ];\n", $code, 1 ) . "\n";
+};
 if ( 'write' === ( $argv[1] ?? '' ) ) {
 	foreach ( $rows as list( $id, $target, , , $code ) ) {
 		if ( $target === $argv[3] ) {
-			file_put_contents( "$argv[2]/$id.php", "<?php\n\$a = [ 1 ];\n$code\n" );
+			file_put_contents( "$argv[2]/$id.php", $source( $code ) );
 		}
 	}
 } elseif ( 'truth' === ( $argv[1] ?? '' ) ) {
@@ -74,7 +86,7 @@ if ( 'write' === ( $argv[1] ?? '' ) ) {
 		if ( $target !== $argv[2] ) {
 			continue;
 		}
-		file_put_contents( $tmp, "<?php\n\$a = [ 1 ];\n$code\n" );
+		file_put_contents( $tmp, $source( $code ) );
 		exec( 'php -d error_reporting=-1 -d display_errors=1 ' . escapeshellarg( $tmp ) . ' 2>&1', $out, $rc );
 		$got = preg_grep( '/^(PHP )?Deprecated: /', $out ) ? 'deprecated' : 'ok';
 		$got = 0 === $rc ? $got : 'fatal';
