@@ -970,7 +970,7 @@ eq( $li['not_checked'] ?? null, [ $broken ], 'lint: text before the tag isn\'t l
 // A function PHP adds is fatal to declare from that version on: by the lint up to the scanner's PHP, by a sniff above it.
 $lint     = 'CompatScanner.Syntax.ParseError';
 $sniff    = 'CompatScanner.Functions.NativeDeclared.Found';
-$always   = [ "strlen.php:$lint", "twice.php:$lint" ];
+$always   = [ "poly.php:$lint", "polytwice.php:$lint", "strlen.php:$lint", "twice.php:$lint" ];
 $by_ver   = [
 	'8.3' => $always,
 	'8.4' => array_merge( [ "find.php:$lint", "legacy.php:$lint" ], $always ),

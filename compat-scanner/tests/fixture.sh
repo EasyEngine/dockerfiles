@@ -1047,7 +1047,8 @@ history_fixture() {
 }
 
 # native_fixture <app-dir>: global functions named like ones PHP added in 8.4, 8.5 and 8.6, unguarded, guarded, in a
-# namespace or as a method; and declarations fatal on every version (a built-in, a function declared twice).
+# namespace or as a method; and declarations fatal on every version (a built-in, a function declared twice), also after
+# one of a function PHP added in 8.4.
 native_fixture() {
 	local p="$1/htdocs/wp-content/plugins/p"
 	wp_core "$1/htdocs" 6.8.3
@@ -1071,6 +1072,11 @@ function array_first( $a ) { return null; }'
 	php_file "$p/strlen.php" 'function strlen( $s ) { return 0; }'
 	php_file "$p/twice.php" 'function p_twice() {}
 function p_twice() {}'
+	php_file "$p/poly.php" 'function array_find( $a, $f ) { return null; }
+function str_contains( $h, $n ) { return false; }'
+	php_file "$p/polytwice.php" 'function array_find( $a, $f ) { return null; }
+function p_poly() {}
+function p_poly() {}'
 	chmod -R a+rX "$1"
 }
 

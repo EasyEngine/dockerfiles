@@ -2240,9 +2240,8 @@ final class Scanner {
 			if ( $res['timeout'] ) {
 				throw $this->timedOutAt( $batch[ $k ]['path'] );
 			}
-			$result = 0 === $res['rc'] ? null : $this->lintResult( $res, $real );
-			if ( null !== $result ) {
-				$failed[ $k ] = $result;
+			if ( 0 !== $res['rc'] ) {
+				$failed[ $k ] = $this->lintResult( $res, $real );
 			}
 		}
 		return $failed;
@@ -2253,6 +2252,15 @@ final class Scanner {
 		$args = [ '-d', 'memory_limit=' . $this->cfg['retry_memory'], '-d', 'display_errors=stderr', '-d', 'log_errors=0' ];
 		// Fatal errors only: a deprecation PHP prints while compiling would come before the one line lintResult() reads.
 		$args = array_merge( $args, [ '-d', 'error_reporting=' . ( E_ERROR | E_PARSE | E_CORE_ERROR | E_COMPILE_ERROR ) ] );
+		// Functions PHP added after the target don't exist there: disabled, declaring one is no error, and the lint goes on
+		// to whatever comes after it.
+		$later = array_filter(
+			native_since(),
+			function ( $since ) {
+				return version_compare( $this->cfg['version'], $since, '<' );
+			}
+		);
+		$args  = array_merge( $args, [ '-d', 'disable_functions=' . implode( ',', array_keys( $later ) ) ] );
 		// EE's php images turn short tags off; on, PHP would parse a template's `<?xml` as code.
 		$cmd = array_merge( [ PHP_BINARY, '-d', 'short_open_tag=0' ], $args, [ '-l' ], $paths );
 		$res = $this->runTimed( $cmd, $cap, [ 0 => [ 'file', '/dev/null', 'r' ], 1 => [ 'file', '/dev/null', 'w' ], 2 => [ 'file', $err, 'w' ] ] );
@@ -2262,8 +2270,8 @@ final class Scanner {
 	}
 
 	/**
-	 * @return array{0:int,1:string}|string|null The finding, `unparseable` for a target newer than this PHP, which can't
-	 *                                           parse its syntax, or null when only this PHP's own functions clash.
+	 * @return array{0:int,1:string}|string The finding, or `unparseable` for a target newer than this PHP, which can't parse
+	 *                                      its syntax.
 	 */
 	private function lintResult( array $res, string $real ) {
 		if ( $res['capped'] ) {
@@ -2276,15 +2284,9 @@ final class Scanner {
 			return 'error';
 		}
 		$text = trim( str_replace( ' in ' . $real, '', $res['stderr'] ) );
-		// A redeclared function parsed, so it is a finding on any target, unless it clashes only with a function PHP added
-		// after the target (PHPCS still checks the file then).
-		if ( preg_match( '/^Fatal error: Cannot redeclare (?:function )?(\w+)\(\)(.*)$/s', $text, $m ) ) {
-			$native = 0 === strpos( $m[2], ' on line ' );
-			$since  = $native ? ( native_since()[ strtolower( $m[1] ) ] ?? null ) : null;
-			if ( null !== $since && version_compare( $this->cfg['version'], $since, '<' ) ) {
-				return null;
-			}
-		} elseif ( version_compare( $this->cfg['version'], PHP_MAJOR_VERSION . '.' . PHP_MINOR_VERSION, '>' ) ) {
+		// A redeclared function parsed, so it is a finding on any target.
+		$redeclare = (bool) preg_match( '/^Fatal error: Cannot redeclare (?:function )?\w+\(\)/', $text );
+		if ( ! $redeclare && version_compare( $this->cfg['version'], PHP_MAJOR_VERSION . '.' . PHP_MINOR_VERSION, '>' ) ) {
 			return 'unparseable';
 		}
 		preg_match( '/^(.*?)(?: on line (\d+))?$/s', $text, $m );
