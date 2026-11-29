@@ -1555,6 +1555,8 @@ final class Scanner {
 				$calBytes += filesize( $p );
 			}
 			$sample = $this->timed( $list );
+			// A lint run per file costs at least its start-up.
+			$lint = $this->lintsEach() ? $this->lintRun( [ CALIBRATION_DIR . '/empty.php' ], 0.0 )['seconds'] : 0.0;
 		} finally {
 			$this->removeWork();
 		}
@@ -1564,7 +1566,7 @@ final class Scanner {
 		$batches    = $files > 0 ? (int) ceil( $files / $this->cfg['batch_size'] ) : 0;
 		$perBatch   = $this->cfg['seconds_per_batch'];
 		// Every STDIN file is a PHPCS run of its own, which costs at least its start-up.
-		$raw        = $bytes / $bps + $batches * $perBatch + $this->stdinFiles * $empty;
+		$raw        = $bytes / $bps + $batches * $perBatch + $this->stdinFiles * $empty + $files * $lint;
 		$est        = max( 1, (int) round( $raw ) );
 
 		$doc = $this->head( 'ok' );
@@ -1583,6 +1585,7 @@ final class Scanner {
 			'batches'             => $batches,
 			'seconds_per_batch'   => $perBatch,
 			'stdin_files'         => $this->stdinFiles,
+			'lint_seconds'        => round( $lint, 3 ),
 			'cpus'                => cpu_count(),
 			'load_average_1m'     => load_average(),
 			'low_factor'          => $this->cfg['low_factor'],
@@ -2425,9 +2428,7 @@ final class Scanner {
 		if ( ! is_file( $this->lintPhp() ) ) {
 			throw new ToolError( 'no PHP ' . $this->cfg['version'] . ' in the image to lint with' );
 		}
-		// Before 8.3 `php -l` reads only its first file, so each file is linted alone.
-		$batched = version_compare( $this->cfg['version'], '8.3', '>=' );
-		if ( $batched && 0 === $this->lintRun( array_values( $paths ), (float) $this->cfg['file_timeout'] )['rc'] ) {
+		if ( ! $this->lintsEach() && 0 === $this->lintRun( array_values( $paths ), (float) $this->cfg['file_timeout'] )['rc'] ) {
 			return [];
 		}
 		$failed = [];
@@ -2521,6 +2522,11 @@ final class Scanner {
 		}
 		$range = $k > 0 && T_IF === $tokens[ $k - 1 ][0] ? Guard::range( array_column( array_slice( $tokens, $k + 1, $j - $k - 2 ), 1 ) ) : null;
 		return null !== $range && $range[0] >= $above;
+	}
+
+	/** Before 8.3 `php -l` reads only its first file, so each file is linted alone. */
+	private function lintsEach(): bool {
+		return version_compare( $this->cfg['version'], '8.0', '>=' ) && version_compare( $this->cfg['version'], '8.3', '<' );
 	}
 
 	private function lintPhp(): string {

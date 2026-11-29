@@ -161,6 +161,7 @@ scan nocode "$WORK/empty" wp /var/www/htdocs 8.4 600
 scan badargs "$WORK/wp" wp /etc 8.4 600
 estimate est "$WORK/wp" wp /var/www/htdocs/current 8.4
 estimate est-php "$WORK/php" php /var/www/htdocs/public 8.4
+estimate est-80 "$WORK/wp" wp /var/www/htdocs/current 8.0
 estimate est-nocode "$WORK/empty" wp /var/www/htdocs 8.4
 
 # wp-config.php: the one WordPress loads, as component other/wp-config.php.
