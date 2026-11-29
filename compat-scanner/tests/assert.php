@@ -1186,10 +1186,11 @@ $want = [ [ 'ok', false, 3, 5, 0 ], [ 'directory:views::short.tpl', 'directory:v
 eq( [ counts( 'shorttag-on' ), finding_files( report( 'shorttag-on' ) ) ], $want, 'shorttag-on: with short tags on, `<?` blocks are code, in any file, also `<?xmlwriter_open_memory();`; an XML file isn\'t' );
 $want = [ 'directory:../lib::beside.php', 'directory:off::quiet.php', 'other:::on.php' ];
 eq( finding_files( report( 'shortini' ) ), $want, 'shortini: short tags on where a .user.ini from the doc root down turns them on, and beside the doc root' );
-$want = [ 'directory:sub::off/below.php', 'directory:sub::on.php' ];
-eq( finding_files( report( 'shortdeep' ) ), $want, 'shortdeep: a .user.ini that turns short tags on reaches the dirs below it, not those above' );
-foreach ( [ 'shortrootoff', 'shortrootoff-on' ] as $name ) {
-	eq( finding_files( report( $name ) ), [ 'directory:sub::on.php' ], "$name: the doc root's .user.ini Off holds there over the default, a deeper On still counts" );
+$want = [ 'directory:sub::off/below.php', 'directory:sub::on.php', 'other:::top.php' ];
+eq( finding_files( report( 'shortdeep' ) ), $want, 'shortdeep: a .user.ini that turns short tags on anywhere below the doc root counts for every file' );
+eq( finding_files( report( 'shortrootoff-on' ) ), [], "shortrootoff-on: the doc root's .user.ini Off holds over the default" );
+foreach ( [ 'shortrootsub', 'shortrootsub-on' ] as $name ) {
+	eq( finding_files( report( $name ) ), [ 'directory:sub::on.php', 'other:::top.php' ], "$name: a deeper On counts over the doc root's Off" );
 }
 foreach ( [ 'shortiniwp-flat', 'shortiniwp-release' ] as $name ) {
 	eq( finding_files( report( $name ) ), [ 'plugin:p::view.php' ], "$name: a WordPress root's .user.ini turns short tags on for its plugins" );

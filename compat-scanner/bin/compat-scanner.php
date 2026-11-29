@@ -163,7 +163,7 @@ final class Scanner {
 	private $openTag;
 	/** @var array<string,bool> short_open_tag of the .user.ini files that set it, by their directory as walked. */
 	private $shortIni = [];
-	/** @var bool short_open_tag of the files PHPCS and the lint check now. */
+	/** @var bool short_open_tag PHPCS and the lint check every file with. */
 	private $short = false;
 	/** @var array<string,bool> The classes and interfaces the scanned files declare where that runs on the target, keyed as the PHPCS report names them. */
 	private $declared = [];
@@ -1612,16 +1612,11 @@ final class Scanner {
 	private function scan(): array {
 		$atListing = $this->notCheckedCount;
 		rewind( $this->listFh );
-		$batch = [];
-		$read  = 0;
+		$batch       = [];
+		$read        = 0;
+		$this->short = $this->shortTags();
 		while ( null !== ( $rec = $this->nextFile() ) ) {
 			$read++;
-			$rec['short'] = $this->shortFor( $rec['path'] );
-			// One short_open_tag per run.
-			if ( $batch && $batch[0]['short'] !== $rec['short'] ) {
-				$this->runBatch( $batch );
-				$batch = [];
-			}
 			$batch[] = $rec;
 			if ( count( $batch ) >= $this->cfg['batch_size'] ) {
 				$this->runBatch( $batch );
@@ -1698,7 +1693,6 @@ final class Scanner {
 	 */
 	private function runBatch( array $batch ): void {
 		$this->checkPins();
-		$this->short = $batch[0]['short'];
 		$batch = $this->prepare( $batch );
 		foreach ( $this->lint( $batch ) as $k => $result ) {
 			$batch[ $k ]['lint'] = $result;
@@ -1766,25 +1760,19 @@ final class Scanner {
 	}
 
 	/**
-	 * short_open_tag for a file, unless the pool locks it: the doc root's value (its .user.ini, else the default), or on when a deeper .user.ini on the way to the file's directory turns it on. PHP-FPM applies the requested script's chain, and a script higher up may include the file; for a file outside the doc root, the doc root's value.
+	 * short_open_tag for every file, unless the pool locks it: on when the doc root's value (its .user.ini, else the default) is on or any .user.ini below the doc root turns it on. PHP-FPM applies the requested script's chain, and that script may include any file of the site.
 	 */
-	private function shortFor( string $path ): bool {
-		if ( $this->cfg['short_locked'] || ! $this->shortIni ) {
+	private function shortTags(): bool {
+		$root = is_string( $this->cfg['served'] ) && '' !== $this->cfg['served'] ? $this->cfg['served'] : $this->cfg['path'];
+		if ( $this->cfg['short_locked'] ) {
 			return $this->cfg['short_tags'];
 		}
-		$root  = is_string( $this->cfg['served'] ) && '' !== $this->cfg['served'] ? $this->cfg['served'] : $this->cfg['path'];
-		$dir   = dirname( $path );
-		$short = $this->shortIni[ $root ] ?? $this->cfg['short_tags'];
-		if ( $short || ( $dir !== $root && 0 !== strpos( $dir, $root . '/' ) ) ) {
-			return $short;
-		}
-		for ( $at = $root; $at !== $dir; ) {
-			$at .= '/' . strtok( substr( $dir, strlen( $at ) + 1 ), '/' );
-			if ( $this->shortIni[ $at ] ?? false ) {
+		foreach ( $this->shortIni as $dir => $on ) {
+			if ( $on && 0 === strpos( $dir . '/', $root . '/' ) && $dir !== $root ) {
 				return true;
 			}
 		}
-		return false;
+		return $this->shortIni[ $root ] ?? $this->cfg['short_tags'];
 	}
 
 	/** Steps 2 to 4 for one file. */

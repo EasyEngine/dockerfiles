@@ -1405,10 +1405,11 @@ if ( \\PHP_VERSION_ID >= 80500 ) {
 	chmod -R a+rX "$1"
 	chmod 0 "$v/acme/unreadsib/load.php"
 }
-# short_open_tag off in the doc root's .user.ini, on again in sub/: the doc root's value holds for the scripts there, whatever the default.
+# short_open_tag off in the doc root's .user.ini (on <app>/htdocs/sub/.user.ini too with a second argument): the doc root's value holds over the default.
 shortrootoff_fixture() {
 	local h="$1/htdocs" f
-	mkdir -p "$h/sub" && printf 'short_open_tag = Off\n' > "$h/.user.ini" && printf 'short_open_tag = On\n' > "$h/sub/.user.ini"
+	mkdir -p "$h/sub" && printf 'short_open_tag = Off\n' > "$h/.user.ini"
+	if [ -n "${2:-}" ]; then printf 'short_open_tag = On\n' > "$h/sub/.user.ini"; fi
 	for f in top.php sub/on.php; do printf '<html>\n<? $x = each( $a ); ?>\n' > "$h/$f"; done
 	chmod -R a+rX "$1"
 }
@@ -1540,11 +1541,12 @@ shortini_fixture() {
 	mkdir -p "$1/lib" && printf '<html>\n<? $x = each( $a ); ?>\n' > "$1/lib/beside.php"
 	chmod -R a+rX "$1"
 }
-# short_open_tag off by default, on in sub/ and off again below it: PHP-FPM applies the entry script's chain, so sub/off/ may run with it on.
+# short_open_tag off by default, on in sub/ and off again below it: PHP-FPM applies the requested script's chain, and sub/'s scripts may include files anywhere.
 shortdeep_fixture() {
 	local h="$1/htdocs" f
 	mkdir -p "$h/sub/off" && printf 'short_open_tag = On\n' > "$h/sub/.user.ini" && printf 'short_open_tag = Off\n' > "$h/sub/off/.user.ini"
 	printf '<?php include __DIR__ . "/off/below.php";\n' > "$h/sub/index.php"
+	printf '<?php include __DIR__ . "/../top.php";\n' > "$h/sub/up.php"
 	for f in top.php sub/on.php sub/off/below.php; do printf '<html>\n<? $x = each( $a ); ?>\n' > "$h/$f"; done
 	chmod -R a+rX "$1"
 }
