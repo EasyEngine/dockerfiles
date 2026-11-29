@@ -1319,7 +1319,8 @@ final class Scanner {
 		if ( 'old' === $why && $dir && in_array( $real, $this->oldReleases, true ) && dirname( $real ) === @realpath( dirname( $path ) ) . '/releases' ) {
 			return;
 		}
-		if ( ! $dir && ! $this->codeLike( basename( $path ), $real ) ) {
+		// PHP reads a .user.ini through the link, so settings the scan can't read apply to the live code.
+		if ( ! $dir && '.user.ini' !== basename( $path ) && ! $this->codeLike( basename( $path ), $real ) ) {
 			return;
 		}
 		$at = $this->linkLocation( $path );

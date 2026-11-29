@@ -557,6 +557,12 @@ scan shortiniwp-release "$WORK/shortiniwp-release" wp /var/www/htdocs/current 8.
 
 # Quick runs one after another (a lint per file) stay within a small pids limit; a lint the deadline ends is a timeout.
 burst_fixture "$WORK/burst"
+# A .user.ini in the live release linked into the left-out old release, and the same settings linked from shared/.
+for row in on:On prepend:prepend on-shared:On:shared prepend-shared:prepend:shared; do
+	IFS=: read -r name how shared <<< "$row"
+	uiniold_fixture "$WORK/uiniold-$name" "$how" "$shared"
+	scan "uiniold-$name" "$WORK/uiniold-$name" php /var/www/htdocs/current/public 8.0 600
+done
 scan burst "$WORK/burst" php /var/www/htdocs 8.4 600 --pids-limit 8
 slowlint_fixture "$WORK/slowlint"
 scan slowlint "$WORK/slowlint" php /var/www/htdocs 8.4 2 -e COMPAT_FILE_TIMEOUT=1

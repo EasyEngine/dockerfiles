@@ -1506,6 +1506,23 @@ rellink_fixture() {
 		project) mv "$1/htdocs" "$1/project" && ln -s project "$1/htdocs" ;;
 	esac
 }
+# uiniold_fixture <app-dir> <On|prepend> [shared]: release 2 is current and release 1 left out; release 2's public/.user.ini links to release 1's (or to shared/.user.ini), which turns short tags on or prepends release 1's prepend.php.
+uiniold_fixture() {
+	local h="$1/htdocs" ini='short_open_tag = On'
+	mkdir -p "$h/releases/1/public" "$h/releases/2/public" "$h/shared"
+	ln -s releases/2 "$h/current"
+	[ "$2" = prepend ] && ini='auto_prepend_file = /var/www/htdocs/releases/1/prepend.php'
+	if [ -n "${3:-}" ]; then
+		printf '%s\n' "$ini" > "$h/shared/.user.ini" && ln -s ../../../shared/.user.ini "$h/releases/2/public/.user.ini"
+	else
+		printf '%s\n' "$ini" > "$h/releases/1/public/.user.ini" && ln -s ../../1/public/.user.ini "$h/releases/2/public/.user.ini"
+	fi
+	php_file "$h/releases/1/public/index.php" 'echo 1;'
+	php_file "$h/releases/1/prepend.php" '$a = [ 1 ]; each( $a );'
+	php_file "$h/releases/2/public/index.php" 'echo 2;'
+	printf '<html>\n<? $a = [ 1 ]; each( $a ); ?>\n' > "$h/releases/2/public/view.php"
+	chmod -R a+rX "$1"
+}
 # sub/.user.ini turns short tags on; page.php's `<?` block hides a `<?php` block from PHP when short tags are on, and requests outside sub/ run it with them off.
 shorthide_fixture() {
 	local h="$1/htdocs"

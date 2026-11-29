@@ -1232,6 +1232,19 @@ eq( finding_files( report( 'shortini-locked' ) ), [], 'shortini-locked: a pool t
 
 eq( counts( 'burst' ), [ 'ok', false, 2, 402, 0 ], 'burst: a lint per file, one after another, stays within a pids limit of 8' );
 tool_error( 'slowlint', 'timed out after 2 s at htdocs/big.tpl', 1 );
+$ui = [ nc( 'directory', 'current', null, 'public/.user.ini', 'unreadable' ) ];
+$pp = [ nc( 'other', '', null, '/var/www/htdocs/releases/1/prepend.php', 'unreadable' ) ];
+$uo = [
+	'on'             => [ null, [], $ui ],
+	'prepend'        => [ null, [], $ui ],
+	'on-shared'      => [ false, [ 'directory:current::public/view.php' ], [] ],
+	'prepend-shared' => [ null, [], $pp ],
+];
+foreach ( $uo as $row => $want ) {
+	$r   = report( "uiniold-$row" );
+	$got = [ field( $r, 'safe_to_upgrade' ), finding_files( $r ), $r['not_checked'] ?? null ];
+	eq( $got, $want, "uiniold-$row: a live .user.ini linked into a left-out old release is unreadable; linked from shared/, it is read" );
+}
 eq( counts( 'dirlinks' ), [ 'ok', true, 0, 1, 0 ], 'dirlinks: 12,000 directory links with no .user.ini setting to test finish within 10 s' );
 
 foreach ( [ 'wpextra-dir', 'wpextra-parent' ] as $name ) {
