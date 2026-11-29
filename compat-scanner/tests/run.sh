@@ -452,6 +452,7 @@ docker run --rm --network none --user "$(id -u):$(id -g)" --mount "type=bind,src
 	--mount "type=bind,src=$HERE/guards.php,dst=/t/guards.php,readonly" --entrypoint php "$IMAGE" /t/guards.php write /g
 chmod -R a+rX "$WORK/guards"
 scan guards "$WORK/guards" php /var/www/htdocs 8.5 600
+docker pull -q php:8.5.0-cli > /dev/null
 docker run --rm --network none --mount "type=bind,src=$HERE/guards.php,dst=/t/guards.php,readonly" \
 	php:8.5.0-cli php /t/guards.php truth > "$RES/guards.truth" 2>&1 || true
 
