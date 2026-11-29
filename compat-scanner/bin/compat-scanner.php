@@ -59,6 +59,9 @@ const PHAR_REGEX      = '/\\.phar(?:\\.(?:tar|zip))?(?:\\.(?:gz|bz2))?\\z/i';
 const BACKUP_EXTENSIONS = [ 'bak', 'orig', 'old', 'save', 'swp', 'log', 'sql', 'dist' ];
 // The www-data home in /var/www: searched by name only, like uploads/.
 const HOME_DIRS = [ '.wp-cli', '.composer', '.cache', '.config', '.local', '.npm', '.ssh' ];
+// Template names PHP apps include (Smarty-style .tpl and .tmpl, plain .html and .htm, CakePHP's .ctp): with text before
+// their PHP tag they are still linted, unlike a script or shell history quoting `<?php`.
+const TEMPLATE_EXTENSIONS = [ 'tpl', 'tmpl', 'html', 'htm', 'ctp' ];
 // Never PHP templates, so not sniffed: docs, scripts and styles quote `<?php` (and one such file hangs a sniff).
 const NO_SNIFF_EXTENSIONS = [ 'md', 'markdown', 'txt', 'rst', 'js', 'mjs', 'cjs', 'jsx', 'ts', 'tsx', 'map', 'json', 'css', 'scss', 'sass', 'less', 'svg', 'xml', 'yml', 'yaml', 'lock', 'csv', 'po', 'pot', 'mo', 'png', 'jpg', 'jpeg', 'gif', 'webp', 'avif', 'ico', 'bmp', 'tif', 'tiff', 'woff', 'woff2', 'ttf', 'otf', 'eot', 'pdf', 'zip', 'gz', 'tgz', 'bz2', 'xz' ];
 // Estimate time kept for calibration (two PHPCS runs, ~5 s on one CPU); at most a quarter of the deadline.
@@ -1260,6 +1263,10 @@ final class Scanner {
 		return (bool) preg_match( '/\.(?:' . implode( '|', CODE_EXTENSIONS ) . ')\z/i', $name );
 	}
 
+	private function isTemplateName( string $name ): bool {
+		return (bool) preg_match( '/\.(?:' . implode( '|', TEMPLATE_EXTENSIONS ) . ')\z/i', $name );
+	}
+
 	/** `.phar` and the archive forms PHP's phar extension also opens (`.phar.tar`, `.phar.tar.gz`, `.phar.zip`, ...). */
 	private function isPharName( string $name ): bool {
 		return (bool) preg_match( PHAR_REGEX, $name );
@@ -2236,14 +2243,14 @@ final class Scanner {
 	/**
 	 * `php -l` over a batch, then each file on its own when it fails: PHPCompatibility misses some parse errors (`#[`
 	 * before PHP 8, an unclosed final comment). Not for targets before 8.0, whose syntax PHP 8.4 rejects, nor for files
-	 * with text before their tag (a script or shell history quoting `<?php`), which PHPCS alone checks.
+	 * with text before their tag but no template name (a script or shell history quoting `<?php`).
 	 *
 	 * @return array<int,array{0:int,1:string}|string> By batch key, the files that fail: [ line, message ] or a not_checked reason.
 	 */
 	private function lint( array $batch ): array {
 		$paths = [];
 		foreach ( $batch as $k => $f ) {
-			if ( null !== $f['real'] && ! $f['mixed'] ) {
+			if ( null !== $f['real'] && ( ! $f['mixed'] || $this->isTemplateName( basename( $f['path'] ) ) ) ) {
 				$paths[ $k ] = $f['real'];
 			}
 		}
@@ -2261,7 +2268,9 @@ final class Scanner {
 				throw $this->timedOutAt( $batch[ $k ]['path'] );
 			}
 			if ( 0 !== $res['rc'] ) {
-				$failed[ $k ] = $this->lintResult( $res, $real );
+				$result = $this->lintResult( $res, $real );
+				// Text before the tag: the file may never run as PHP, so its failure can't prove a break.
+				$failed[ $k ] = $batch[ $k ]['mixed'] && is_array( $result ) ? 'php_tag' : $result;
 			}
 		}
 		return $failed;

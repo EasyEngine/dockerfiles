@@ -982,14 +982,18 @@ $r = report( 'phar-oldcall' );
 eq( [ array_key_exists( 'phars', $r ), array_column( $r['not_checked'] ?? [], 'reason' ) ], [ false, [ 'phar', 'phar' ] ], 'phar-oldcall: a v3.11.1 call keeps phar entries' );
 
 $li = report( 'lint' );
-eq( counts( 'lint' ), [ 'ok', false, 3, 7, 1 ], 'lint: verdict and counts' );
+eq( counts( 'lint' ), [ 'ok', false, 3, 7, 3 ], 'lint: verdict and counts' );
 eq(
 	array_map( static function ( $f ) { return $f['file'] . ':' . $f['line'] . ':' . $f['source']; }, comp_of( $li, 'plugin', 'p' )['findings'] ?? [] ),
 	[ 'attr.php:3:CompatScanner.Syntax.ParseError', 'pipe.php:2:CompatScanner.Syntax.ParseError', 'unclosed.php:3:CompatScanner.Syntax.ParseError' ],
 	'lint: `#[` before code, the pipe operator and an unclosed comment fail on 8.4; an <?xml template and two files declaring one function don\'t'
 );
-$broken = nc( 'plugin', 'p', null, 'views/broken.tpl', 'unparseable' );
-eq( $li['not_checked'] ?? null, [ $broken ], 'lint: text before the tag isn\'t linted; PHPCS can\'t parse it' );
+$templates = [
+	nc( 'plugin', 'p', null, 'views/attr.tpl', 'php_tag' ),
+	nc( 'plugin', 'p', null, 'views/broken.tpl', 'php_tag' ),
+	nc( 'plugin', 'p', null, 'views/unclosed.tpl', 'php_tag' ),
+];
+eq( $li['not_checked'] ?? null, $templates, 'lint: a template with text before its tag that fails the lint can\'t be confirmed' );
 // A function PHP adds is fatal to declare from that version on: by the lint up to the scanner's PHP, by a sniff above it.
 $lint     = 'CompatScanner.Syntax.ParseError';
 $sniff    = 'CompatScanner.Functions.NativeDeclared.Found';
@@ -1014,7 +1018,9 @@ foreach ( [ 'history', 'history-83' ] as $name ) {
 	$quoted = [ counts( $name ), report( $name )['not_checked'] ?? null ];
 	eq( $quoted, [ [ 'ok', true, 0, 3, 0 ], [] ], "$name: a shell history and a script quoting <?php are no entry" );
 }
-eq( [ counts( 'lint-85' ), array_column( report( 'lint-85' )['not_checked'] ?? [], 'reason' ) ], [ [ 'ok', null, 0, 4, 4 ], [ 'unparseable', 'unparseable', 'unparseable', 'unparseable' ] ], 'lint-85: above the scanner\'s PHP a lint failure is unparseable, not an error' );
+$l85 = [ counts( 'lint-85' ), array_column( report( 'lint-85' )['not_checked'] ?? [], 'reason' ) ];
+$what = 'lint-85: above the scanner\'s PHP a lint failure is unparseable, not an error';
+eq( $l85, [ [ 'ok', null, 0, 4, 6 ], array_fill( 0, 6, 'unparseable' ) ], $what );
 $l74 = report( 'lint-74' );
 $l74sources = array_column( comp_of( $l74, 'plugin', 'p' )['findings'] ?? [], 'source' );
 eq( [ in_array( 'CompatScanner.Syntax.ParseError', $l74sources, true ), array_column( $l74['not_checked'] ?? [], 'file' ) ], [ false, [ 'views/broken.tpl' ] ], 'lint-74: targets before 8.0 aren\'t linted (broken.tpl is PHPCS\'s own unparseable)' );

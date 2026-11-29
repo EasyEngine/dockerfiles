@@ -956,7 +956,8 @@ phar_fixture() {
 	chmod -R a+rX "$1"
 }
 
-# lint_fixture <app-dir>: files PHP 8.4 can't parse though PHPCompatibility passes them, and files it can.
+# lint_fixture <app-dir>: files PHP 8.4 can't parse though PHPCompatibility passes them, also templates with text before
+# their tag, and files it can.
 lint_fixture() {
 	local p="$1/htdocs/wp-content/plugins/p"
 	wp_core "$1/htdocs" 6.8.3
@@ -968,6 +969,8 @@ lint_fixture() {
 	php_file "$p/dup1.php" 'function same() {}'
 	php_file "$p/dup2.php" 'function same() {}'
 	mkdir -p "$p/views" && printf '<p>\n<?php function ( { ?>\n' > "$p/views/broken.tpl"
+	printf '<div>\n<?php\n#[Production]\ndefine( "A", 1 );\n' > "$p/views/attr.tpl"
+	printf '<p>hi</p>\n<?php echo 1;\n/* never closed\n' > "$p/views/unclosed.tpl"
 	chmod -R a+rX "$1"
 }
 
