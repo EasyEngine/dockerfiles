@@ -52,7 +52,9 @@ class LinesReport implements Report {
 						$ptr = $at[ "$line:$column" ] ?? null;
 						// An extension's finding names its prefix; the function is the token it is on.
 						$name = $name ?? ( null === $ptr ? '' : ltrim( $phpcsFile->getTokens()[ $ptr ]['content'], '\\' ) );
-						if ( null !== $ptr && $this->guarded( $phpcsFile, $ptr, $check, $name ) ) {
+						// A deprecated name still exists on the target, so only a version test keeps its warning from firing.
+						$checks = preg_match( '/Deprecated\z/', $message['source'] ) ? [] : [ $check ];
+						if ( null !== $ptr && $this->guarded( $phpcsFile, $ptr, $checks, $name ) ) {
 							continue;
 						}
 						// The message names a namespaced class in full; the source mangles its `\`.
@@ -114,14 +116,14 @@ class LinesReport implements Report {
 		return $at;
 	}
 
-	/** Whether the name at $ptr is used only in a block that runs where it exists, or not on the target. */
-	private function guarded( File $phpcsFile, int $ptr, string $check, string $name ): bool {
+	/** Whether the name at $ptr is used only in a block that runs where one of $checks finds it, or not on the target. */
+	private function guarded( File $phpcsFile, int $ptr, array $checks, string $name ): bool {
 		$target = $this->target;
-		$inIf   = static function ( $op ) use ( $phpcsFile, $check, $name, $target ) {
-			return Guard::tests( $phpcsFile, $op, [ $check ], $name, true, static fn ( $r ) => $r[1] <= $target[0] || $r[0] >= $target[1] );
+		$inIf   = static function ( $op ) use ( $phpcsFile, $checks, $name, $target ) {
+			return Guard::tests( $phpcsFile, $op, $checks, $name, true, static fn ( $r ) => $r[1] <= $target[0] || $r[0] >= $target[1] );
 		};
-		$inElse = static function ( $op ) use ( $phpcsFile, $check, $name, $target ) {
-			return Guard::tests( $phpcsFile, $op, [ $check ], $name, false, static fn ( $r ) => $r[0] <= $target[0] && $r[1] >= $target[1] );
+		$inElse = static function ( $op ) use ( $phpcsFile, $checks, $name, $target ) {
+			return Guard::tests( $phpcsFile, $op, $checks, $name, false, static fn ( $r ) => $r[0] <= $target[0] && $r[1] >= $target[1] );
 		};
 		return Guard::encloses( $phpcsFile, $ptr, $inIf, $inElse );
 	}

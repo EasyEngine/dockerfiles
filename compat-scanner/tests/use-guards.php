@@ -1,5 +1,5 @@
 <?php
-// Guard shapes around a use of a name PHPCompatibility flags, one file each: [ id, target, PHP <target> runs it, the scanner reports it, code ].
+// Guard shapes around a use of a name PHPCompatibility flags, one file each: [ id, target, PHP <target> runs it (ok, deprecated or fatal), the scanner reports it, code ].
 // Usage: php use-guards.php write <dir> <target> | php use-guards.php truth <target> (on php:<target>-cli: prints each row PHP disagrees with, then `checked`).
 
 const E = 'each( $a );';
@@ -57,6 +57,9 @@ $rows = [
 	// Not in PHP 7.4: Stringable.
 	[ 's-bare', '7.4', 'fatal', 'reported', "class P_S implements Stringable { public function __toString() { return ''; } }" ],
 	[ 's-exists', '7.4', 'ok', 'quiet', "if ( interface_exists( 'Stringable' ) ) { class P_T implements Stringable { public function __toString() { return ''; } } }" ],
+	// get_magic_quotes_gpc() is deprecated in 7.4: it exists, so only a version test keeps the deprecation away.
+	[ 'q-exists', '7.4', 'deprecated', 'reported', "if ( function_exists( 'get_magic_quotes_gpc' ) ) { get_magic_quotes_gpc(); }" ],
+	[ 'q-ver', '7.4', 'ok', 'quiet', 'if ( PHP_VERSION_ID < 70400 ) { get_magic_quotes_gpc(); }' ],
 ];
 
 if ( 'write' === ( $argv[1] ?? '' ) ) {
@@ -72,8 +75,9 @@ if ( 'write' === ( $argv[1] ?? '' ) ) {
 			continue;
 		}
 		file_put_contents( $tmp, "<?php\n\$a = [ 1 ];\n$code\n" );
-		exec( 'php ' . escapeshellarg( $tmp ) . ' 2>&1', $out, $rc );
-		$got = 0 === $rc ? 'ok' : 'fatal';
+		exec( 'php -d error_reporting=-1 -d display_errors=1 ' . escapeshellarg( $tmp ) . ' 2>&1', $out, $rc );
+		$got = preg_grep( '/^(PHP )?Deprecated: /', $out ) ? 'deprecated' : 'ok';
+		$got = 0 === $rc ? $got : 'fatal';
 		if ( $got !== $php ) {
 			echo "$id: PHP " . PHP_VERSION . " says $got, the table $php\n";
 		}

@@ -1059,7 +1059,7 @@ foreach ( comp_of( report( 'guards' ), 'directory', 'g' )['findings'] ?? [] as $
 }
 $wrong = [];
 foreach ( require '/t/guards.php' as list( $id, $php, $scanner ) ) {
-	if ( ( 'reported' === $scanner ) !== isset( $reported[ $id ] ) || ( 'fatal' === $php && 'quiet' === $scanner ) ) {
+	if ( ( 'reported' === $scanner ) !== isset( $reported[ $id ] ) || ( 'ok' !== $php && 'quiet' === $scanner ) ) {
 		$wrong[] = $id;
 	}
 }
