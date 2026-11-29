@@ -85,6 +85,13 @@ final class Guard {
 				$scope = $block;
 			}
 		}
+		// A parameter list belongs to its function, though it isn't one of the function's conditions.
+		foreach ( $tokens[ $ptr ]['nested_parenthesis'] ?? [] as $open => $close ) {
+			$owner = $tokens[ $open ]['parenthesis_owner'] ?? -1;
+			if ( $owner > $scope && in_array( $tokens[ $owner ]['code'] ?? null, [ T_FUNCTION, T_CLOSURE, T_FN ], true ) ) {
+				$scope = $owner;
+			}
+		}
 		// Arrow functions aren't conditions; only one inside the outermost block matters.
 		$from = max( $scope, array_key_first( $tokens[ $ptr ]['conditions'] ) );
 		for ( $fn = $ptr; false !== ( $fn = $file->findPrevious( T_FN, $fn - 1, $from + 1 ) ); ) {
@@ -196,8 +203,16 @@ final class Guard {
 		if ( ! self::call( $tokens, $op, $checks ) ) {
 			return false;
 		}
-		$arg = PassedParameters::getParameter( $file, $op[0], 1, [ 'function', 'class', 'interface', 'enum' ] );
-		return false !== $arg && strtolower( (string) self::nameOf( $file, $arg['start'], $arg['clean'] ) ) === strtolower( $name );
+		$arg = PassedParameters::getParameter( $file, $op[0], 1, [ 'function', 'class', 'interface', 'enum', 'constant_name' ] );
+		if ( false === $arg ) {
+			return false;
+		}
+		$given = self::nameOf( $file, $arg['start'], $arg['clean'] );
+		// A constant's name is case-sensitive, and defined() takes no X::class.
+		if ( [ 'defined' ] === $checks ) {
+			return preg_match( '/^[\'"]/', $arg['clean'] ) && $given === ltrim( $name, '\\' );
+		}
+		return strtolower( (string) $given ) === strtolower( $name );
 	}
 
 	/**

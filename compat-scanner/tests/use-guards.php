@@ -5,6 +5,7 @@
 const E = 'each( $a );';
 const L = 'array_is_list( [] );';
 const N = 'new Fiber( function () {} );';
+const I = 'INTL_IDNA_VARIANT_2003';
 
 $rows = [
 	// each() is gone from 8.0: a use that runs only where it exists, or only below 8.0.
@@ -73,6 +74,27 @@ $rows = [
 	// A site's trait or interface of a new class's name doesn't stand in for it.
 	[ 'v-trait', '7.4', 'fatal', 'reported', "trait ValueError {}\nthrow new ValueError();" ],
 	[ 'v-interface', '7.4', 'fatal', 'reported', "interface UnhandledMatchError {}\nthrow new UnhandledMatchError();" ],
+	// INTL_IDNA_VARIANT_2003 is gone from 8.0: defined() on exactly that name guards it, as a version test does.
+	[ 'k-defined', '8.0', 'ok', 'quiet', "if ( defined( '" . I . "' ) ) { \$v = " . I . '; }' ],
+	[ 'k-defined-elseif', '8.0', 'ok', 'quiet', "if ( false ) { } elseif ( defined( '" . I . "' ) ) { \$v = " . I . '; }' ],
+	[ 'k-defined-else', '8.0', 'ok', 'quiet', "if ( ! defined( '" . I . "' ) ) { } else { \$v = " . I . '; }' ],
+	[ 'k-defined-and', '8.0', 'ok', 'quiet', "if ( defined( '" . I . "' ) && \$a ) { \$v = " . I . '; }' ],
+	[ 'k-defined-fq', '8.0', 'ok', 'quiet', "if ( \\defined( '\\" . I . "' ) ) { \$v = \\" . I . '; }' ],
+	[ 'k-ver', '8.0', 'ok', 'quiet', 'if ( PHP_VERSION_ID < 80000 ) { $v = ' . I . '; }' ],
+	[ 'k-new', '8.0', 'ok', 'quiet', "if ( defined( 'FILTER_FLAG_GLOBAL_RANGE' ) ) { \$v = FILTER_FLAG_GLOBAL_RANGE; }" ],
+	[ 'k-other', '8.0', 'fatal', 'reported', "define( 'P_K', 1 );\nif ( defined( 'P_K' ) ) { \$v = " . I . '; }' ],
+	[ 'k-case', '8.0', 'fatal', 'reported', "define( '" . strtolower( I ) . "', 1 );\nif ( defined( '" . strtolower( I ) . "' ) ) { \$v = " . I . '; }' ],
+	[ 'k-or', '8.0', 'fatal', 'reported', "if ( defined( '" . I . "' ) || true ) { \$v = " . I . '; }' ],
+	[ 'k-else-defined', '8.0', 'fatal', 'reported', "if ( defined( '" . I . "' ) ) { } else { \$v = " . I . '; }' ],
+	[ 'k-ver-high', '8.0', 'fatal', 'reported', 'if ( PHP_VERSION_ID < 80100 ) { $v = ' . I . '; }' ],
+	[ 'k-goto', '8.0', 'fatal', 'reported', "goto g;\nif ( defined( '" . I . "' ) ) {\ng:\n\$v = " . I . ";\n}" ],
+	[ 'k-exists', '8.0', 'ok', 'reported', "if ( function_exists( 'mcrypt_create_iv' ) ) { \$v = MCRYPT_DEV_URANDOM; }" ],
+	[ 'k-fn-body', '8.0', 'fatal', 'reported', "if ( defined( '" . I . "' ) ) { function p_kb() { return " . I . "; } }\np_kb();" ],
+	[ 'k-fn-default', '8.0', 'fatal', 'reported', "if ( defined( '" . I . "' ) ) { function p_kd( \$v = " . I . " ) { return \$v; } }\np_kd();" ],
+	// mcrypt_create_iv() stays reported; only the constant defined() names is guarded.
+	[ 'k-mcrypt', '8.0', 'ok', 'reported', "if ( defined( 'MCRYPT_DEV_URANDOM' ) ) { mcrypt_create_iv( 16, MCRYPT_DEV_URANDOM ); }" ],
+	// Only deprecated in 7.4: it exists, so defined() doesn't keep its warning away.
+	[ 'k-deprecated', '7.4', 'ok', 'reported', "if ( defined( '" . I . "' ) ) { \$v = " . I . '; }' ],
 	// get_magic_quotes_gpc() is deprecated in 7.4: it exists, so only a version test keeps the deprecation away.
 	[ 'q-exists', '7.4', 'deprecated', 'reported', "if ( function_exists( 'get_magic_quotes_gpc' ) ) { get_magic_quotes_gpc(); }" ],
 	[ 'q-ver', '7.4', 'ok', 'quiet', 'if ( PHP_VERSION_ID < 70400 ) { get_magic_quotes_gpc(); }' ],

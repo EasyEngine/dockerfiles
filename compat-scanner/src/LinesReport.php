@@ -27,6 +27,8 @@ class LinesReport implements Report {
 		'PHPCompatibility.Classes.NewClasses.'            => 'class_exists',
 		'PHPCompatibility.Classes.RemovedClasses.'        => 'class_exists',
 		'PHPCompatibility.Interfaces.NewInterfaces.'      => 'interface_exists',
+		'PHPCompatibility.Constants.NewConstants.'        => 'defined',
+		'PHPCompatibility.Constants.RemovedConstants.'    => 'defined',
 	];
 
 	/** @var int[] The target's PHP_VERSION_ID range. */
@@ -57,7 +59,7 @@ class LinesReport implements Report {
 							}
 							$message['class'] = strtolower( $kind[1] ) . " $name";
 						}
-						// An extension's finding names its prefix; the function is the token it is on.
+						// An extension's finding names its prefix; the function or constant is the token it is on.
 						$name = $name ?? ( null === $ptr ? '' : ltrim( $phpcsFile->getTokens()[ $ptr ]['content'], '\\' ) );
 						// A deprecated name still exists on the target, so only a version test keeps its warning from firing.
 						$checks = preg_match( '/Deprecated\z/', $message['source'] ) ? [] : [ $check ];
@@ -98,13 +100,13 @@ class LinesReport implements Report {
 	}
 
 	/**
-	 * The check that sees the name a finding of this source is about, and the name from the source (lowercase; null for an extension); [ null, null ] when it isn't one GUARDED names.
+	 * The check that sees the name a finding of this source is about, and the name from the source (lowercase; null for an extension or a constant, whose case counts); [ null, null ] when it isn't one GUARDED names.
 	 */
 	private function named( string $source ): array {
 		foreach ( self::GUARDED as $prefix => $check ) {
 			if ( 0 === strpos( $source, $prefix ) ) {
 				$name = (string) preg_replace( '/(?:Found|Deprecated|Removed)+\z/', '', substr( $source, strlen( $prefix ) ) );
-				return [ $check, false !== strpos( $prefix, '.Extensions.' ) ? null : $name ];
+				return [ $check, false !== strpos( $prefix, '.Extensions.' ) || 'defined' === $check ? null : $name ];
 			}
 		}
 		return [ null, null ];
