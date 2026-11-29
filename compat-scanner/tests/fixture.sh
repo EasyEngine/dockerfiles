@@ -936,7 +936,7 @@ require_fixture() {
 	printf '<?php __HALT_COMPILER();' > "$h/wp-cli.phar"
 	printf 'auto_prepend_file = "/var/www/htdocs/wordfence-waf.php" ; Wordfence\nauto_append_file = none\n' > "$h/.user.ini"
 	mkdir -p "$h/wp-content/uploads"
-	printf "auto_prepend_file='waf.php'\nAUTO_APPEND_FILE = /opt/append.php\n" > "$h/wp-content/uploads/.user.ini"
+	printf "auto_prepend_file='waf.php'\nauto_append_file = /opt/append.php\n" > "$h/wp-content/uploads/.user.ini"
 	chmod -R a+rX "$1"
 }
 
@@ -1411,6 +1411,13 @@ shortrootoff_fixture() {
 	mkdir -p "$h/sub" && printf 'short_open_tag = Off\n' > "$h/.user.ini"
 	if [ -n "${2:-}" ]; then printf 'short_open_tag = On\n' > "$h/sub/.user.ini"; fi
 	for f in top.php sub/on.php; do printf '<html>\n<? $x = each( $a ); ?>\n' > "$h/$f"; done
+	chmod -R a+rX "$1"
+}
+# Mis-cased keys in the doc root's .user.ini, which PHP ignores: the default holds and nothing is prepended.
+shortcase_fixture() {
+	local h="$1/htdocs"
+	mkdir -p "$h" && printf 'Short_Open_Tag = Off\nAuto_Prepend_File = /var/www/none.php\n' > "$h/.user.ini"
+	printf '<html>\n<? $x = each( $a ); ?>\n' > "$h/top.php"
 	chmod -R a+rX "$1"
 }
 # gatechain_fixture <app-dir>: package files loaded only from the next minors on through if/elseif chains (PHP 8.4 syntax in x.php, a PHP 8.2 class in b81.php), and loads that don't gate them.

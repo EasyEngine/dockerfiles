@@ -1192,6 +1192,7 @@ eq( finding_files( report( 'shortrootoff-on' ) ), [], "shortrootoff-on: the doc 
 foreach ( [ 'shortrootsub', 'shortrootsub-on' ] as $name ) {
 	eq( finding_files( report( $name ) ), [ 'directory:sub::on.php', 'other:::top.php' ], "$name: a deeper On counts over the doc root's Off" );
 }
+eq( [ finding_files( report( 'shortcase-on' ) ), report( 'shortcase-on' )['not_checked'] ?? null ], [ [ 'other:::top.php' ], [] ], 'shortcase-on: PHP ignores a mis-cased .user.ini key, so the default On holds and nothing is prepended' );
 foreach ( [ 'shortiniwp-flat', 'shortiniwp-release' ] as $name ) {
 	eq( finding_files( report( $name ) ), [ 'plugin:p::view.php' ], "$name: a WordPress root's .user.ini turns short tags on for its plugins" );
 }

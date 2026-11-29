@@ -358,8 +358,9 @@ final class Scanner {
 			// As PHP's ini scanner reads it: a BOM first, a bare \r ends a line, `[section] key=` on one line.
 			$line = 0 === $n ? (string) preg_replace( '/^\xEF\xBB\xBF/', '', $line ) : $line;
 			foreach ( explode( "\r", $line ) as $part ) {
-				$value = preg_match( '/^\s*(?:\[[^\]]*\]\s*)*' . $keys . '\s*=(.*)$/i', $part, $m ) ? ini_value( $m[2] ) : '';
-				$key   = strtolower( $m[1] ?? '' );
+				// Directive names are case-sensitive: PHP ignores a mis-cased one.
+				$value = preg_match( '/^\s*(?:\[[^\]]*\]\s*)*' . $keys . '\s*=(.*)$/', $part, $m ) ? ini_value( $m[2] ) : '';
+				$key   = $m[1] ?? '';
 				if ( 'short_open_tag' === $key ) {
 					// PHP's boolean: on, yes or true, else the number (an unquoted Off reads as '').
 					$this->shortIni[ dirname( $path ) ] = in_array( strtolower( $value ), [ 'on', 'yes', 'true' ], true ) || 0 !== (int) $value;
