@@ -584,8 +584,8 @@ final class Scanner {
 	}
 
 	/**
-	 * CI/CD layout: the first `current` symlink on the served path, pointing at a direct child of a real `releases/` dir
-	 * next to it (as site-command's backup detects it). Returns the other releases, which aren't scanned.
+	 * CI/CD layout: the first `current` symlink on the served path, pointing at a direct child of a real `releases/` dir beside it.
+	 * Returns the other releases, which aren't scanned.
 	 *
 	 * @return string[]
 	 */
@@ -606,8 +606,8 @@ final class Scanner {
 			if ( is_link( $releases ) || ! is_dir( $releases ) || ! $this->inside( $releases ) || dirname( $live ) !== $releases ) {
 				return [];
 			}
-			// An old release is release-named and holds the index.php nginx serves from the live one; without one there,
-			// nothing tells a release from a shared/ dir. A release holding the scan path (a stale wp-cli.yml path) is scanned.
+			// An old release is release-named and holds the index.php nginx serves from the live one (else nothing tells it from shared/).
+			// A release holding the scan path (a stale wp-cli.yml path) is scanned.
 			$marker = substr( $publicDir, strlen( $path ) ) . '/index.php';
 			if ( ! is_file( $live . $marker ) ) {
 				return [];
@@ -845,9 +845,8 @@ final class Scanner {
 	}
 
 	/**
-	 * outOfScope(), except that a real directory (not reached through a link) above the scan root or the content root is
-	 * walked: htdocs may link into the app beside it (`htdocs -> project/app/public`), wp-content into a shared/ dir
-	 * holding other code; the roots themselves stay out.
+	 * outOfScope(), except that a real directory (not reached through a link) above the scan root or the content root is walked.
+	 * htdocs may link into the app beside it (`htdocs -> project/app/public`), wp-content into a shared/ dir holding other code.
 	 */
 	private function inScope( string $path, string $real ): bool {
 		$why = $this->scopeWhy( $real );
@@ -2333,8 +2332,8 @@ final class Scanner {
 	}
 
 	/**
-	 * Whether the files beside it load a file only above the target: every string naming it there is in a
-	 * `if ( \PHP_VERSION_ID >= N ) { require __DIR__ . '/name'; }` with N above the target, as Symfony's polyfills load bootstrap85.php.
+	 * Whether the code beside a file loads it only above the target, as Symfony's polyfills load bootstrap85.php.
+	 * Every string naming it there must sit in `if ( \PHP_VERSION_ID >= N ) { require __DIR__ . '/name'; }`, N above the target.
 	 */
 	private function loadedOnlyAbove( string $real ): bool {
 		list( $major, $minor ) = explode( '.', $this->cfg['version'] );

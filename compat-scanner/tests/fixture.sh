@@ -960,8 +960,7 @@ phar_fixture() {
 	chmod -R a+rX "$1"
 }
 
-# lint_fixture <app-dir>: files PHP 8.4 can't parse though PHPCompatibility passes them, also templates with text before
-# their tag, and files it can.
+# lint_fixture <app-dir>: files PHP 8.4 can't parse though PHPCompatibility passes them, also templates with text before their tag, and files it can.
 lint_fixture() {
 	local p="$1/htdocs/wp-content/plugins/p"
 	wp_core "$1/htdocs" 6.8.3
@@ -978,8 +977,7 @@ lint_fixture() {
 	chmod -R a+rX "$1"
 }
 
-# longline_fixture <app-dir>: a php site with a .user.ini and a version.php of one 64 MiB line, a .user.ini whose last
-# line, with no line break, is exactly as long as the scanner's line buffer, and a version.php of 48 long version lines.
+# longline_fixture <app-dir>: a php site with a .user.ini and a version.php of one 64 MiB line, a .user.ini whose last line, with no line break, is exactly as long as the scanner's line buffer, and a version.php of 48 long version lines.
 longline_fixture() {
 	local h="$1/htdocs"
 	php_file "$h/index.php" 'echo 1;'
@@ -1012,9 +1010,7 @@ userini_fixture() {
 	chmod -R a+rX "$1"
 }
 
-# coreini_fixture <app-dir>: a WordPress CI/CD site, htdocs/current -> releases/2, with a .user.ini in the live core, in
-# the core of an install below it and in the old release (never served), each prepending a file there; and a .user.ini
-# link in each core that dangles or leaves /var/www.
+# coreini_fixture <app-dir>: a WordPress CI/CD site, htdocs/current -> releases/2, with a .user.ini in the live core, in the core of an install below it and in the old release (never served), each prepending a file there; and a .user.ini link in each core that dangles or leaves /var/www.
 coreini_fixture() {
 	local h="$1/htdocs" r
 	for r in 1 2; do wp_core "$h/releases/$r" 6.8.3 && php_file "$h/releases/$r/index.php" 'echo 1;'; done
@@ -1059,13 +1055,7 @@ history_fixture() {
 	chmod -R a+rX "$1"
 }
 
-# native_fixture <app-dir>: global functions named like ones PHP added in 8.4, 8.5 and 8.6, unguarded, guarded by
-# function_exists() on their name or a PHP_VERSION_ID bound below them (as in a Symfony polyfill bootstrap), in a
-# namespace or as a method, or in a block that guards nothing (a braced global namespace, try, if ( true ), an include
-# guard, a check on another name or a bound above, another function's body, an early return on the version); classes and
-# interfaces named like ones PHP added in 8.1, 8.3 and 8.5, unguarded, guarded by the check that sees them or a
-# PHP_VERSION_ID bound below them, by the wrong check or a bound above, or in a namespace; and declarations fatal on
-# every version (a built-in, a function declared twice), also after one of a function PHP added in 8.4.
+# native_fixture <app-dir>: global functions named like ones PHP added in 8.4, 8.5 and 8.6, unguarded, guarded by function_exists() on their name or a PHP_VERSION_ID bound below them (as in a Symfony polyfill bootstrap), in a namespace or as a method, or in a block that guards nothing (a braced global namespace, try, if ( true ), an include guard, a check on another name or a bound above, another function's body, an early return on the version); classes and interfaces named like ones PHP added in 8.1, 8.3 and 8.5, unguarded, guarded by the check that sees them or a PHP_VERSION_ID bound below them, by the wrong check or a bound above, or in a namespace; and declarations fatal on every version (a built-in, a function declared twice), also after one of a function PHP added in 8.4.
 native_fixture() {
 	local p="$1/htdocs/wp-content/plugins/p"
 	wp_core "$1/htdocs" 6.8.3
@@ -1174,9 +1164,7 @@ relshared_fixture() {
 	chmod -R a+rX "$1"
 }
 
-# contentout_fixture <app-dir> <shared|away|app|mount>: wp-content links out of the WordPress directory, with code beside
-# its target: a shared/ dir of a release layout, a dir beside htdocs, a dir inside htdocs, or a mount (<app-dir>-mnt, at
-# /mnt/shared in run.sh).
+# contentout_fixture <app-dir> <shared|away|app|mount>: wp-content links out of the WordPress directory, with code beside its target: a shared/ dir of a release layout, a dir beside htdocs, a dir inside htdocs, or a mount (<app-dir>-mnt, at /mnt/shared in run.sh).
 contentout_fixture() {
 	local a=$1 h="$1/htdocs" c
 	case $2 in
@@ -1215,8 +1203,7 @@ contentout_fixture() {
 	chmod -R a+rX "$a"
 }
 
-# inialias_fixture <app-dir>: a php site whose .user.ini, prepending a file the scan doesn't read, has a code-named hard
-# link listed before it.
+# inialias_fixture <app-dir>: a php site whose .user.ini, prepending a file the scan doesn't read, has a code-named hard link listed before it.
 inialias_fixture() {
 	local h="$1/htdocs"
 	php_file "$h/index.php" 'echo 1;'
@@ -1246,8 +1233,7 @@ pharslow_fixture() {
 	chmod -R a+rX "$1"
 }
 
-# burst_fixture <app-dir>: a php site with 400 small files and 2 broken ones, so each batch's lint fails and every file
-# of it is linted on its own, one quick run after another.
+# burst_fixture <app-dir>: a php site with 400 small files and 2 broken ones, so each batch's lint fails and every file of it is linted on its own, one quick run after another.
 burst_fixture() {
 	local h="$1/htdocs" i
 	for i in $(seq -w 400); do php_file "$h/lib/f$i.php" "echo '$i';"; done
@@ -1256,16 +1242,14 @@ burst_fixture() {
 	chmod -R a+rX "$1"
 }
 
-# slowlint_fixture <app-dir>: a php site whose only code is a template-named file starting with `<?php`, so large that
-# its own lint outlasts the scan's deadline.
+# slowlint_fixture <app-dir>: a php site whose only code is a template-named file starting with `<?php`, so large that its own lint outlasts the scan's deadline.
 slowlint_fixture() {
 	mkdir -p "$1/htdocs"
 	{ printf '<?php\n'; awk 'BEGIN { for ( i = 0; i < 3500000; i++ ) print "$a = 1 + 2;" }'; } > "$1/htdocs/big.tpl"
 	chmod -R a+rX "$1"
 }
 
-# wpextra_fixture <dir> <dir|parent>: WordPress in <dir>/srv, which run.sh mounts at /srv/wp, and <dir>/app/htdocs a
-# link to it (dir) or to its public/ (parent, wp-config.php one level up); wp-config.php has an error.
+# wpextra_fixture <dir> <dir|parent>: WordPress in <dir>/srv, which run.sh mounts at /srv/wp, and <dir>/app/htdocs a link to it (dir) or to its public/ (parent, wp-config.php one level up); wp-config.php has an error.
 wpextra_fixture() {
 	local w="$1/srv"
 	[ "$2" = parent ] && w="$1/srv/public"
@@ -1277,8 +1261,7 @@ wpextra_fixture() {
 	chmod -R a+rX "$1"
 }
 
-# contentold_fixture <app-dir>: a WordPress CI/CD site, htdocs/current -> releases/3, whose wp-content links into the
-# previous release, where a plugin has an error.
+# contentold_fixture <app-dir>: a WordPress CI/CD site, htdocs/current -> releases/3, whose wp-content links into the previous release, where a plugin has an error.
 contentold_fixture() {
 	local h="$1/htdocs" r
 	for r in 2 3; do wp_core "$h/releases/$r" 6.8.3 && php_file "$h/releases/$r/index.php" 'echo 1;'; done
@@ -1289,9 +1272,7 @@ each( $a );'
 	chmod -R a+rX "$1"
 }
 
-# relname_fixture <app-dir> <noindex|stub>: a php CI/CD site, htdocs/current -> releases/2, whose code requires
-# releases/shared/config.php (an error); the releases serve index.html (noindex) or index.php, and shared/ holds an
-# index.php stub too (stub).
+# relname_fixture <app-dir> <noindex|stub>: a php CI/CD site, htdocs/current -> releases/2, whose code requires releases/shared/config.php (an error); the releases serve index.html (noindex) or index.php, and shared/ holds an index.php stub too (stub).
 relname_fixture() {
 	local r="$1/htdocs/releases" n
 	for n in 1 2; do
@@ -1304,8 +1285,7 @@ relname_fixture() {
 	chmod -R a+rX "$1"
 }
 
-# coreout_fixture <dir>: <dir>/app's wp-admin links to /srv/core, which run.sh mounts from <dir>/core (not an extra root),
-# holding a .user.ini.
+# coreout_fixture <dir>: <dir>/app's wp-admin links to /srv/core, which run.sh mounts from <dir>/core (not an extra root), holding a .user.ini.
 coreout_fixture() {
 	wp_core "$1/app/htdocs" 6.8.3
 	rm -rf "$1/app/htdocs/wp-admin"
@@ -1315,8 +1295,7 @@ coreout_fixture() {
 	chmod -R a+rX "$1"
 }
 
-# sparse_fixture <app-dir> <ini|version>: a php site with a 16 GiB sparse .user.ini, or a WordPress install below it
-# with a 16 GiB sparse version.php.
+# sparse_fixture <app-dir> <ini|version>: a php site with a 16 GiB sparse .user.ini, or a WordPress install below it with a 16 GiB sparse version.php.
 sparse_fixture() {
 	php_file "$1/htdocs/index.php" 'echo 1;'
 	if [ "$2" = ini ]; then
@@ -1328,9 +1307,7 @@ sparse_fixture() {
 	chmod -R a+rX "$1"
 }
 
-# lintnames_fixture <app-dir>: a php site with files the lint fails: templates and stubs that start with `<?php` but
-# aren't named as code, templates with text before their tag under the names PHP apps include, names PHP reserved after
-# 8.0, a function declared twice, and a broken code file.
+# lintnames_fixture <app-dir>: a php site with files the lint fails: templates and stubs that start with `<?php` but aren't named as code, templates with text before their tag under the names PHP apps include, names PHP reserved after 8.0, a function declared twice, and a broken code file.
 lintnames_fixture() {
 	local h="$1/htdocs" e
 	php_file "$h/vendor/x/stubs/class.stub" 'namespace {{ namespace }};
@@ -1348,8 +1325,7 @@ function p_tw() {}'
 	chmod -R a+rX "$1"
 }
 
-# shorttag_fixture <app-dir>: a php site with `<?` blocks, which run only where short_open_tag is on: in a code file, and
-# in a template that starts with one.
+# shorttag_fixture <app-dir>: a php site with `<?` blocks, which run only where short_open_tag is on: in a code file, and in a template that starts with one.
 shorttag_fixture() {
 	local h="$1/htdocs"
 	php_file "$h/index.php" 'echo 1;'
@@ -1358,8 +1334,7 @@ shorttag_fixture() {
 	chmod -R a+rX "$1"
 }
 
-# nativetables_fixture <app-dir>: a php site declaring names PHP added in 8.0 and 8.3 where nothing guards them: classes
-# and an interface at the top, functions in an include guard and in another function's body; and a class Attribute.
+# nativetables_fixture <app-dir>: a php site declaring names PHP added in 8.0 and 8.3 where nothing guards them: classes and an interface at the top, functions in an include guard and in another function's body; and a class Attribute.
 nativetables_fixture() {
 	local h="$1/htdocs"
 	php_file "$h/valueerror.php" 'class ValueError extends Exception {}'
@@ -1375,10 +1350,7 @@ nativetables_fixture() {
 	chmod -R a+rX "$1"
 }
 
-# polyfill_fixture <app-dir>: a php site vendoring real symfony/polyfill files (tests/symfony-polyfill, MIT): stubs that
-# declare only below a PHP version, and polyfill-uuid's bootstrap85.php, which only PHP 8.5 loads; and look-alikes PHP
-# would load: a reserved namespace declaring a native name, a stub gated a version too late, that bootstrap85.php
-# required unconditionally or from 8.4.
+# polyfill_fixture <app-dir>: a php site vendoring real symfony/polyfill files (tests/symfony-polyfill, MIT): stubs that declare only below a PHP version, and polyfill-uuid's bootstrap85.php, which only PHP 8.5 loads; and look-alikes PHP would load: a reserved namespace declaring a native name, a stub gated a version too late, that bootstrap85.php required unconditionally or from 8.4.
 polyfill_fixture() {
 	local v="$1/htdocs/vendor" d
 	mkdir -p "$v/symfony" && cp -R "$HERE/symfony-polyfill/." "$v/symfony/"
