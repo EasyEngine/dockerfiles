@@ -505,6 +505,8 @@ scan shorttag-on "$WORK/shorttag" php /var/www/htdocs 8.4 600 -e COMPAT_SHORT_OP
 shortini_fixture "$WORK/shortini"
 scan shortini "$WORK/shortini" php /var/www/htdocs 8.0 600
 scan shortini-locked "$WORK/shortini" php /var/www/htdocs 8.0 600 -e COMPAT_SHORT_OPEN_TAG_LOCKED=1
+shortdeep_fixture "$WORK/shortdeep"
+scan shortdeep "$WORK/shortdeep" php /var/www/htdocs 8.0 600
 for v in flat release; do shortiniwp_fixture "$WORK/shortiniwp-$v" "$v"; done
 scan shortiniwp-flat "$WORK/shortiniwp-flat" wp /var/www/htdocs 8.0 600 -e COMPAT_WP_SUPPORTED=6.8
 scan shortiniwp-release "$WORK/shortiniwp-release" wp /var/www/htdocs/current 8.0 600 -e COMPAT_WP_SUPPORTED=6.8

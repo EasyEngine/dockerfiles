@@ -1766,22 +1766,23 @@ final class Scanner {
 	}
 
 	/**
-	 * short_open_tag for a file, as PHP-FPM applies .user.ini files: the deepest one that sets it from the doc root down to the file's directory; for a file outside the doc root, the doc root's, where the requests that load it start.
+	 * short_open_tag for a file: on when it is on by default or any .user.ini from the doc root down to the file's directory turns it on, since PHP-FPM applies the entry script's chain, which may stop above the file; for a file outside the doc root, the doc root's.
 	 */
 	private function shortFor( string $path ): bool {
-		$short = $this->cfg['short_tags'];
-		if ( $this->cfg['short_locked'] || ! $this->shortIni ) {
-			return $short;
+		if ( $this->cfg['short_tags'] || $this->cfg['short_locked'] || ! $this->shortIni ) {
+			return $this->cfg['short_tags'];
 		}
 		$root = is_string( $this->cfg['served'] ) && '' !== $this->cfg['served'] ? $this->cfg['served'] : $this->cfg['path'];
 		$dir  = dirname( $path );
 		if ( $dir !== $root && 0 !== strpos( $dir, $root . '/' ) ) {
-			return $this->shortIni[ $root ] ?? $short;
+			return $this->shortIni[ $root ] ?? false;
 		}
 		for ( $at = $root; ; $at .= '/' . strtok( substr( $dir, strlen( $at ) + 1 ), '/' ) ) {
-			$short = $this->shortIni[ $at ] ?? $short;
+			if ( $this->shortIni[ $at ] ?? false ) {
+				return true;
+			}
 			if ( $at === $dir ) {
-				return $short;
+				return false;
 			}
 		}
 	}

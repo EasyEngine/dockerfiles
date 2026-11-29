@@ -1492,6 +1492,14 @@ shortini_fixture() {
 	mkdir -p "$1/lib" && printf '<html>\n<? $x = each( $a ); ?>\n' > "$1/lib/beside.php"
 	chmod -R a+rX "$1"
 }
+# short_open_tag off by default, on in sub/ and off again below it: PHP-FPM applies the entry script's chain, so sub/off/ may run with it on.
+shortdeep_fixture() {
+	local h="$1/htdocs" f
+	mkdir -p "$h/sub/off" && printf 'short_open_tag = On\n' > "$h/sub/.user.ini" && printf 'short_open_tag = Off\n' > "$h/sub/off/.user.ini"
+	printf '<?php include __DIR__ . "/off/below.php";\n' > "$h/sub/index.php"
+	for f in top.php sub/on.php sub/off/below.php; do printf '<html>\n<? $x = each( $a ); ?>\n' > "$h/$f"; done
+	chmod -R a+rX "$1"
+}
 # wp-includes/version.php linked to a file outside /var/www and the extra roots.
 wpverout_fixture() {
 	local h="$1/app/htdocs"

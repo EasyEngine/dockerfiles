@@ -1158,7 +1158,10 @@ eq( [ counts( 'pkgtpl' ), report( 'pkgtpl' )['not_checked'] ?? null ], [ [ 'ok',
 eq( [ counts( 'shorttag' ), finding_files( report( 'shorttag' ) ) ], [ [ 'ok', true, 0, 5, 0 ], [] ], 'shorttag: with short tags off, `<?` blocks are text, and a file with no code gives nothing' );
 $want = [ [ 'ok', false, 3, 5, 0 ], [ 'directory:views::short.tpl', 'directory:views::xmlcall.tpl', 'other:::short.php' ] ];
 eq( [ counts( 'shorttag-on' ), finding_files( report( 'shorttag-on' ) ) ], $want, 'shorttag-on: with short tags on, `<?` blocks are code, in any file, also `<?xmlwriter_open_memory();`; an XML file isn\'t' );
-eq( finding_files( report( 'shortini' ) ), [ 'directory:../lib::beside.php', 'other:::on.php' ], 'shortini: short tags as .user.ini files set them, below their dir and beside the doc root' );
+$want = [ 'directory:../lib::beside.php', 'directory:off::quiet.php', 'other:::on.php' ];
+eq( finding_files( report( 'shortini' ) ), $want, 'shortini: short tags on where a .user.ini from the doc root down turns them on, and beside the doc root' );
+$want = [ 'directory:sub::off/below.php', 'directory:sub::on.php' ];
+eq( finding_files( report( 'shortdeep' ) ), $want, 'shortdeep: a .user.ini that turns short tags on reaches the dirs below it, not those above' );
 foreach ( [ 'shortiniwp-flat', 'shortiniwp-release' ] as $name ) {
 	eq( finding_files( report( $name ) ), [ 'plugin:p::view.php' ], "$name: a WordPress root's .user.ini turns short tags on for its plugins" );
 }
