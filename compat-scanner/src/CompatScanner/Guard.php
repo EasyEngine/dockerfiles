@@ -67,6 +67,12 @@ final class Guard {
 		return false;
 	}
 
+	/** Whether the operand is `check( 'name' )` with that polarity (false: negated), or a version test whose range $fits accepts. */
+	public static function tests( File $file, array $op, array $checks, string $name, bool $polarity, callable $fits ): bool {
+		$range = self::versions( $file, $op );
+		return $polarity === self::checks( $file, $op, $checks, $name ) || ( null !== $range && $fits( $range ) );
+	}
+
 	/** Whether $test accepts an operand of the condition of the if or elseif at $ptr, split at its top-level `||` ($or) or `&&`. */
 	public static function any( File $file, int $ptr, bool $or, callable $test ): bool {
 		foreach ( (array) self::operands( $file, $ptr, $or ) as $op ) {
@@ -133,7 +139,7 @@ final class Guard {
 	/**
 	 * Whether an operand checks for the name with one of $checks: true for exactly `check( 'name' )`, false for its negation (`! check()`, `false === check()`, `check() === false`), null otherwise.
 	 */
-	public static function checks( File $file, array $op, array $checks, string $name ): ?bool {
+	private static function checks( File $file, array $op, array $checks, string $name ): ?bool {
 		$tokens = $file->getTokens();
 		$n      = count( $op );
 		$inner  = null;

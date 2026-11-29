@@ -72,13 +72,11 @@ class NativeDeclaredSniff implements Sniff {
 
 	/** Whether the operand holds only where the native is missing: `! check( 'name' )`, or a version test below the version that added it. */
 	private function missing( File $phpcsFile, array $op, array $native ): bool {
-		$range = Guard::versions( $phpcsFile, $op );
-		return false === Guard::checks( $phpcsFile, $op, $native['checks'], $native['name'] ) || ( null !== $range && $range[1] <= $native['added'] );
+		return Guard::tests( $phpcsFile, $op, $native['checks'], $native['name'], false, static fn ( $r ) => $r[1] <= $native['added'] );
 	}
 
 	/** Whether the operand holds wherever the native exists: `check( 'name' )`, or a version test from the version that added it on. */
 	protected function exists( File $phpcsFile, array $op, array $native ): bool {
-		$range = Guard::versions( $phpcsFile, $op );
-		return true === Guard::checks( $phpcsFile, $op, $native['checks'], $native['name'] ) || ( null !== $range && $range[0] <= $native['added'] && Guard::TOP === $range[1] );
+		return Guard::tests( $phpcsFile, $op, $native['checks'], $native['name'], true, static fn ( $r ) => $r[0] <= $native['added'] && Guard::TOP === $r[1] );
 	}
 }
