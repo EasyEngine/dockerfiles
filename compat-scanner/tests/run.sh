@@ -537,6 +537,8 @@ for row in 'prev:.:/var/www/htdocs/previous/lib' 'env:.:${INC}' 'usr:.:/usr/shar
 	scan "userinc-${row%%:*}" "$WORK/userinc-${row%%:*}" php /var/www/htdocs/current/public 8.0 600
 done
 scan userinc-prev-unsure "$WORK/userinc-prev" php /var/www/htdocs/current/public 8.0 600 -e COMPAT_SERVED=
+shorthide_fixture "$WORK/shorthide"
+scan shorthide "$WORK/shorthide" php /var/www/htdocs 8.0 600
 for v in flat release; do shortiniwp_fixture "$WORK/shortiniwp-$v" "$v"; done
 scan shortiniwp-flat "$WORK/shortiniwp-flat" wp /var/www/htdocs 8.0 600 -e COMPAT_WP_SUPPORTED=6.8
 scan shortiniwp-release "$WORK/shortiniwp-release" wp /var/www/htdocs/current 8.0 600 -e COMPAT_WP_SUPPORTED=6.8

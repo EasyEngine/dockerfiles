@@ -1212,6 +1212,8 @@ foreach ( [ 'prev' => $ui, 'env' => $ui, 'usr' => [], 'live' => [], 'rel' => [] 
 	eq( report( "userinc-$row" )['not_checked'] ?? null, $want, "userinc-$row: a .user.ini include_path is an unreadable entry only when it may lead into a left-out old release" );
 }
 eq( [ counts( 'userinc-prev-unsure' ), finding_files( report( 'userinc-prev-unsure' ) ) ], [ [ 'ok', false, 1, 3, 0 ], [ 'directory:previous::lib/x.php' ] ], 'userinc-prev-unsure: with nothing left out, the old release is checked and the include_path gives no entry' );
+// A documented limit: short tags on for the whole scan check page.php without the block they hide.
+eq( counts( 'shorthide' ), [ 'ok', true, 0, 1, 0 ], 'shorthide: a `<?` block that hides a `<?php` block with short tags on goes unreported (known limit)' );
 foreach ( [ 'shortiniwp-flat', 'shortiniwp-release' ] as $name ) {
 	eq( finding_files( report( $name ) ), [ 'plugin:p::view.php' ], "$name: a WordPress root's .user.ini turns short tags on for its plugins" );
 }

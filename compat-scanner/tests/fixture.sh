@@ -1475,6 +1475,13 @@ userinc_fixture() {
 	php_file "$h/releases/1/lib/x.php" '$a = [ 1 ]; each( $a );'
 	chmod -R a+rX "$1"
 }
+# sub/.user.ini turns short tags on; page.php's `<?` block hides a `<?php` block from PHP when short tags are on, and requests outside sub/ run it with them off.
+shorthide_fixture() {
+	local h="$1/htdocs"
+	mkdir -p "$h/sub" && printf 'short_open_tag = On\n' > "$h/sub/.user.ini"
+	printf '<html>\n<? /* ?>\n<?php $a = [ 1 ]; each( $a ); /* */ ?>\n</html>\n' > "$h/page.php"
+	chmod -R a+rX "$1"
+}
 # gatechain_fixture <app-dir>: package files loaded only from the next minors on through if/elseif chains (PHP 8.4 syntax in x.php, a PHP 8.2 class in b81.php), and loads that don't gate them.
 gatechain_fixture() {
 	local v="$1/htdocs/vendor" d
