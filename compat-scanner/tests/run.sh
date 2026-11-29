@@ -54,7 +54,7 @@ scan() {
 	timeout 900 docker run --rm --init --name "ee-php-compat-test-$name" \
 		--network none --read-only --tmpfs /tmp:size=64m \
 		--cap-drop ALL --security-opt no-new-privileges --pids-limit 64 \
-		--memory 1g --memory-swap 1g --cpus 1 --cpu-shares 256 \
+		--memory 2g --memory-swap 2g --cpus 1 --cpu-shares 256 \
 		--user 33:33 \
 		-e COMPAT_SITE=fixture.test -e COMPAT_IMAGE="$IMAGE" -e COMPAT_MANIFEST="${MANIFEST-1}" $(v2_env "$path") "$@" \
 		--mount "type=bind,src=$(realpath "$app"),dst=/var/www,readonly" \
@@ -122,7 +122,7 @@ estimate() {
 	docker run --rm --init \
 		--network none --read-only --tmpfs /tmp:size=64m \
 		--cap-drop ALL --security-opt no-new-privileges --pids-limit 64 \
-		--memory 1g --memory-swap 1g --cpus 1 --cpu-shares 256 \
+		--memory 2g --memory-swap 2g --cpus 1 --cpu-shares 256 \
 		--user 33:33 \
 		-e COMPAT_SITE=fixture.test $(v2_env "$path") "$@" \
 		--mount "type=bind,src=$(realpath "$app"),dst=/var/www,readonly" \
@@ -240,7 +240,7 @@ scan bedrock "$WORK/bedrock" wp /var/www/htdocs 8.4 600
 rc=0
 docker run --rm --init --network none --read-only --tmpfs /tmp:size=64m \
 	--cap-drop ALL --security-opt no-new-privileges --pids-limit 64 \
-	--memory 1g --memory-swap 1g --cpus 1 --user 33:33 \
+	--memory 2g --memory-swap 2g --cpus 1 --user 33:33 \
 	--mount "type=bind,src=$(realpath "$WORK/flood"),dst=/var/www,readonly" \
 	--mount type=tmpfs,dst=/out,tmpfs-size=262144,tmpfs-mode=1777 \
 	"$IMAGE" scan wp /var/www/htdocs 8.4 600 > "$RES/fullout.stdout" 2> "$RES/fullout.stderr" || rc=$?

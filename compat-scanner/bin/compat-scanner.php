@@ -46,7 +46,7 @@ const CODE_EXTENSIONS = [ 'php', 'inc', 'phtml', 'module', 'install', 'theme', '
 // Other files are read this far for a PHP open tag.
 const SNIFF_BYTES     = 8192;
 // A file PHPCS reads through STDIN is copied to /out first; past this it is refused by size (`memory`), not copied.
-// Real PHP code of 8 MiB already exceeds 960M, though a mostly-comment file that large could be checked.
+// Real PHP code of 8 MiB already exceeds 896M, though a mostly-comment file that large could be checked.
 const STDIN_MAX       = 16777216;
 // A data-only candidate larger than this isn't read to its end: it is listed as code instead.
 const DATA_MAX        = 8388608;
@@ -2881,7 +2881,7 @@ function parse_args( array $argv, array &$cfg ): void {
 	$cfg['batch_size']        = env_int( 'COMPAT_BATCH_SIZE', 200 );
 	$cfg['batch_memory']      = env_memory( 'COMPAT_BATCH_MEMORY', '448M' );
 	$cfg['file_memory']       = env_memory( 'COMPAT_FILE_MEMORY', $cfg['batch_memory'] );
-	$cfg['retry_memory']      = env_memory( 'COMPAT_RETRY_MEMORY', '960M' );
+	$cfg['retry_memory']      = env_memory( 'COMPAT_RETRY_MEMORY', '896M' );
 	$cfg['estimate_timeout']  = env_int( 'COMPAT_ESTIMATE_TIMEOUT', 120 );
 	$cfg['seconds_per_batch'] = env_float( 'COMPAT_SECONDS_PER_BATCH', 0.1 );
 	$cfg['low_factor']        = env_float( 'COMPAT_LOW_FACTOR', 0.8 );
