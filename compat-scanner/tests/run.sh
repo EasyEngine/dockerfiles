@@ -502,6 +502,14 @@ targetlint_fixture "$WORK/targetlint"
 for v in 8.0 8.1 8.2 8.3; do scan "targetlint-$v" "$WORK/targetlint" php /var/www/htdocs "$v" 600; done
 pkgtpl_fixture "$WORK/pkgtpl"
 scan pkgtpl "$WORK/pkgtpl" php /var/www/htdocs 8.4 600
+tplalias_fixture "$WORK/tplalias"
+scan tplalias "$WORK/tplalias" php /var/www/htdocs 8.4 600
+# The manifest check must catch the template's code-named hard link missing from checked.
+docker run --rm -i --network none --read-only --user 33:33 --mount "type=bind,src=$(realpath "$WORK/tplalias"),dst=/var/www,readonly" \
+	--mount "type=bind,src=$HERE/manifest-check.php,dst=/t/manifest-check.php,readonly" --entrypoint sh "$IMAGE" -c 'php -r "$0" | php /t/manifest-check.php php://stdin' \
+	'$m = json_decode( stream_get_contents( STDIN ), true ); $m["checked"] = array_values( array_diff( $m["checked"], [ "/var/www/htdocs/x.php" ] ) );
+	$m["information"] = array_values( array_unique( array_merge( $m["information"], [ "/var/www/htdocs/vendor/acme/pkg/templates/x.tpl" ] ) ) ); echo json_encode( $m );' \
+	< "$RES/tplalias.manifest.json" > "$RES/tplalias.mcheck-drop" 2>&1 || true
 
 # short_open_tag as EE reads it from the site (default off, as in EE's images).
 shorttag_fixture "$WORK/shorttag"
@@ -549,6 +557,12 @@ for row in above: abovelink:ini aboveup:up; do
 	userinc_fixture "$WORK/userinc-${row%%:*}" .:/var/www/htdocs/previous/lib . "${row#*:}"
 	scan "userinc-${row%%:*}" "$WORK/userinc-${row%%:*}" php /var/www/htdocs/current/public 8.0 600
 done
+# A .user.ini in the live release linked into the left-out old release, and the same settings linked from shared/.
+for row in on:On prepend:prepend on-shared:On:shared prepend-shared:prepend:shared; do
+	IFS=: read -r name how shared <<< "$row"
+	uiniold_fixture "$WORK/uiniold-$name" "$how" "$shared"
+	scan "uiniold-$name" "$WORK/uiniold-$name" php /var/www/htdocs/current/public 8.0 600
+done
 for v in rels up project; do
 	rellink_fixture "$WORK/rellink-$v" "$v"
 	scan "rellink-$v" "$WORK/rellink-$v" php /var/www/htdocs/current/public 8.4 600
@@ -557,12 +571,6 @@ shorthide_fixture "$WORK/shorthide"
 scan shorthide "$WORK/shorthide" php /var/www/htdocs 8.0 600
 for v in flat release; do shortiniwp_fixture "$WORK/shortiniwp-$v" "$v"; done
 scan shortiniwp-flat "$WORK/shortiniwp-flat" wp /var/www/htdocs 8.0 600 -e COMPAT_WP_SUPPORTED=6.8
-# A .user.ini in the live release linked into the left-out old release, and the same settings linked from shared/.
-for row in on:On prepend:prepend on-shared:On:shared prepend-shared:prepend:shared; do
-	IFS=: read -r name how shared <<< "$row"
-	uiniold_fixture "$WORK/uiniold-$name" "$how" "$shared"
-	scan "uiniold-$name" "$WORK/uiniold-$name" php /var/www/htdocs/current/public 8.0 600
-done
 scan shortiniwp-release "$WORK/shortiniwp-release" wp /var/www/htdocs/current 8.0 600 -e COMPAT_WP_SUPPORTED=6.8
 
 # Quick runs one after another (a lint per file) stay within a small pids limit; a lint the deadline ends is a timeout.

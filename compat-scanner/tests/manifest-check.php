@@ -81,8 +81,18 @@ foreach ( $m['checked'] as $p ) {
 }
 // Only phars (by the name walked or the target's) and generator templates in Composer packages are information.
 $template = static function ( string $p ): bool {
-	$vendor = preg_match( '#^(.*)/vendor/[^/]+/[^/]+/(?:[^/]+/)*(?:stubs|templates)/(?:[^/]+/)*[^/]+\.(?:stub|tpl)\z#i', $p, $v ) ? $v[1] . '/vendor' : null;
-	return null !== $vendor && ( is_file( "$vendor/composer/installed.json" ) || is_file( "$vendor/autoload.php" ) );
+	if ( ! preg_match( '#/vendor/[^/]+/[^/]+/(?:[^/]+/)*(?:stubs|templates)/(?:[^/]+/)*[^/]+\.(?:stub|tpl)\z#i', $p ) ) {
+		return false;
+	}
+	// Any vendor dir above it may be Composer's, as the scanner tries them all.
+	preg_match_all( '#/vendor/[^/]+/[^/]+/#', $p, $hits, PREG_OFFSET_CAPTURE );
+	foreach ( $hits[0] as list( , $at ) ) {
+		$vendor = substr( $p, 0, $at ) . '/vendor';
+		if ( is_file( "$vendor/composer/installed.json" ) || is_file( "$vendor/autoload.php" ) ) {
+			return true;
+		}
+	}
+	return false;
 };
 foreach ( $m['information'] as $p ) {
 	if ( ! is_file( $p ) || ! ( preg_match( $m['phar_regex'], $p ) || preg_match( $m['phar_regex'], (string) realpath( $p ) ) || $template( $p ) ) ) {
@@ -91,14 +101,17 @@ foreach ( $m['information'] as $p ) {
 }
 $ncDirs  = [];
 $ncFiles = [];
-foreach ( array_merge( $m['not_checked'], $m['information'] ) as $p ) {
-	if ( '/' === substr( $p, -1 ) ) {
-		$ncDirs[] = $p;
-	} else {
+foreach ( [ 'not_checked', 'information' ] as $list ) {
+	foreach ( $m[ $list ] as $p ) {
+		if ( '/' === substr( $p, -1 ) ) {
+			$ncDirs[] = $p;
+			continue;
+		}
 		$ncFiles[ $p ] = true;
 		$st = @stat( $p );
-		if ( false !== $st ) {
-			$ncFiles[ $st['dev'] . ':' . $st['ino'] ] = true; // Another name of a not_checked file is not_checked too.
+		// Another name of a not_checked file or a phar is left out with it; the scanner reads another name of a template as code.
+		if ( false !== $st && ( 'not_checked' === $list || ! $template( $p ) ) ) {
+			$ncFiles[ $st['dev'] . ':' . $st['ino'] ] = true;
 		}
 	}
 }

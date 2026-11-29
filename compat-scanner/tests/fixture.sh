@@ -1597,6 +1597,15 @@ class {{ class }} extends Model {}'
 	php_file "$h/index.php" 'echo 1;'
 	chmod -R a+rX "$1"
 }
+# tplalias_fixture <app-dir>: a package template hard-linked as htdocs/x.php, and a template in a vendor dir nested in the package, which only the outer vendor dir makes Composer's.
+tplalias_fixture() {
+	local h="$1/htdocs"
+	mkdir -p "$h/vendor/composer" && echo '{"packages":[]}' > "$h/vendor/composer/installed.json"
+	php_file "$h/vendor/acme/pkg/templates/x.tpl" 'echo 1;'
+	ln "$h/vendor/acme/pkg/templates/x.tpl" "$h/x.php"
+	php_file "$h/vendor/acme/pkg/vendor/local/tool/templates/y.tpl" 'echo 2;'
+	chmod -R a+rX "$1"
+}
 # symfony/polyfill's old unguarded stubs, its current guarded Attribute, and a site's own Attribute.
 oldstubs_fixture() {
 	local v="$1/htdocs/vendor/symfony"

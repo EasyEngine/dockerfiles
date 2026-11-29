@@ -1192,6 +1192,10 @@ foreach ( $tl as $v => $want ) {
 }
 $pt = [ nc( 'directory', 'lib', null, 'stubs/model.stub', 'php_tag' ), nc( 'directory', 'vendor', null, 'acme/x/views/page.tpl', 'php_tag' ) ];
 eq( [ counts( 'pkgtpl' ), report( 'pkgtpl' )['not_checked'] ?? null ], [ [ 'ok', null, 0, 1, 2 ], $pt ], 'pkgtpl: generator templates in a package\'s stubs/ or templates/ aren\'t checked; the same names elsewhere are' );
+eq( counts( 'tplalias' ), [ 'ok', true, 0, 1, 0 ], 'tplalias: a template below a nested vendor dir is one; its code-named hard link is checked' );
+$drop = json_decode( raw( 'tplalias.mcheck-drop' ), true );
+$lost = 'code file neither checked nor not_checked: /var/www/htdocs/x.php';
+eq( $drop['problems'] ?? null, [ $lost ], 'tplalias: the manifest check catches a template\'s hard link left out of checked' );
 
 // A .user.ini may turn short tags on, so files with a bare `<?` are checked either way.
 eq( [ counts( 'shorttag' ), finding_files( report( 'shorttag' ) ) ], [ [ 'ok', true, 0, 5, 0 ], [] ], 'shorttag: with short tags off, `<?` blocks are text, and a file with no code gives nothing' );
@@ -1228,10 +1232,6 @@ $ui = [ nc( 'other', '', null, '/var/www/htdocs/current/.user.ini', 'unreadable'
 foreach ( [ 'above' => [], 'abovelink' => $ui, 'aboveup' => $ui ] as $row => $want ) {
 	eq( report( "userinc-$row" )['not_checked'] ?? null, $want, "userinc-$row: a .user.ini above the doc root is an unreadable entry only when public/ links to it" );
 }
-foreach ( [ 'rels' => [ 'rels/', '/var/www/htdocs' ], 'up' => [ 'up/', '/var/www/htdocs' ], 'project' => [ null, '/var/www/project' ] ] as $v => list( $file, $site ) ) {
-	$want = [ $file ? [ nc( 'directory', 'shared', null, $file, 'unreadable' ) ] : [], [ "$site/releases/1" ] ];
-	$r    = report( "rellink-$v" );
-	eq( [ $r['not_checked'] ?? null, $r['excluded_old_releases'] ?? null ], $want, "rellink-$v: a link to releases/ or an ancestor of it is an unreadable entry, unless nginx serves through it" );
 $ui = [ nc( 'directory', 'current', null, 'public/.user.ini', 'unreadable' ) ];
 $pp = [ nc( 'other', '', null, '/var/www/htdocs/releases/1/prepend.php', 'unreadable' ) ];
 $uo = [
@@ -1245,6 +1245,10 @@ foreach ( $uo as $row => $want ) {
 	$got = [ field( $r, 'safe_to_upgrade' ), finding_files( $r ), $r['not_checked'] ?? null ];
 	eq( $got, $want, "uiniold-$row: a live .user.ini linked into a left-out old release is unreadable; linked from shared/, it is read" );
 }
+foreach ( [ 'rels' => [ 'rels/', '/var/www/htdocs' ], 'up' => [ 'up/', '/var/www/htdocs' ], 'project' => [ null, '/var/www/project' ] ] as $v => list( $file, $site ) ) {
+	$want = [ $file ? [ nc( 'directory', 'shared', null, $file, 'unreadable' ) ] : [], [ "$site/releases/1" ] ];
+	$r    = report( "rellink-$v" );
+	eq( [ $r['not_checked'] ?? null, $r['excluded_old_releases'] ?? null ], $want, "rellink-$v: a link to releases/ or an ancestor of it is an unreadable entry, unless nginx serves through it" );
 }
 // A documented limit: short tags on for the whole scan check page.php without the block they hide.
 eq( counts( 'shorthide' ), [ 'ok', true, 0, 1, 0 ], 'shorthide: a `<?` block that hides a `<?php` block with short tags on goes unreported (known limit)' );
