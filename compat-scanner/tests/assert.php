@@ -1046,6 +1046,22 @@ eq( $ln80, [ 'nv.php', 'nw.php', 'ro.php' ], 'lintnames-80: names PHP 8.0 takes 
 $tw = comp_of( report( 'lintnames' ), 'other', '' )['findings'] ?? [];
 eq( end( $tw )['message'] ?? null, 'Fatal error: Cannot redeclare function p_tw() (previously declared in /var/www/htdocs/tw.php:2)', 'lintnames: the lint message keeps the earlier declaration\'s place' );
 
+// Each guard shape at 8.5: reported exactly as the table says, never quiet where PHP fails, and PHP 8.5.0 agrees.
+$reported = [];
+foreach ( comp_of( report( 'guards' ), 'directory', 'g' )['findings'] ?? [] as $f ) {
+	if ( preg_match( '/^CompatScanner\.(?:Functions|Classes)\.NativeDeclared\./', $f['source'] ) ) {
+		$reported[ basename( $f['file'], '.php' ) ] = true;
+	}
+}
+$wrong = [];
+foreach ( require '/t/guards.php' as list( $id, $php, $scanner ) ) {
+	if ( ( 'reported' === $scanner ) !== isset( $reported[ $id ] ) || ( 'fatal' === $php && 'quiet' === $scanner ) ) {
+		$wrong[] = $id;
+	}
+}
+eq( [ $wrong, report( 'guards' )['not_checked'] ?? null ], [ [], [] ], 'guards: each shape reported exactly as tests/guards.php says' );
+eq( trim( raw( 'guards.truth' ) ), 'checked', 'guards: PHP 8.5.0 runs exactly the shapes tests/guards.php says it runs' );
+
 eq( [ counts( 'shorttag' ), finding_files( report( 'shorttag' ) ) ], [ [ 'ok', true, 0, 2, 0 ], [] ], 'shorttag: with short tags off, `<?` blocks are text' );
 eq( finding_files( report( 'shorttag-on' ) ), [ 'directory:views::short.tpl', 'other:::short.php' ], 'shorttag-on: with short tags on, `<?` blocks are code, in any file' );
 

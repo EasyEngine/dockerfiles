@@ -446,6 +446,15 @@ lintnames_fixture "$WORK/lintnames"
 scan lintnames "$WORK/lintnames" php /var/www/htdocs 8.4 600
 scan lintnames-80 "$WORK/lintnames" php /var/www/htdocs 8.0 600
 
+# Guard shapes (tests/guards.php), one file each, at 8.5; PHP 8.5.0 itself says which of them run.
+mkdir -p "$WORK/guards/htdocs/g"
+docker run --rm --network none --user "$(id -u):$(id -g)" --mount "type=bind,src=$WORK/guards/htdocs/g,dst=/g" \
+	--mount "type=bind,src=$HERE/guards.php,dst=/t/guards.php,readonly" --entrypoint php "$IMAGE" /t/guards.php write /g
+chmod -R a+rX "$WORK/guards"
+scan guards "$WORK/guards" php /var/www/htdocs 8.5 600
+docker run --rm --network none --mount "type=bind,src=$HERE/guards.php,dst=/t/guards.php,readonly" \
+	php:8.5.0-cli php /t/guards.php truth > "$RES/guards.truth" 2>&1 || true
+
 # short_open_tag as EE reads it from the site (default off, as in EE's images).
 shorttag_fixture "$WORK/shorttag"
 scan shorttag "$WORK/shorttag" php /var/www/htdocs 8.4 600
@@ -497,4 +506,5 @@ chmod -R a+rX "$RES"
 docker run --rm --network none --read-only --user 33:33 \
 	--mount "type=bind,src=$RES,dst=/r,readonly" \
 	--mount "type=bind,src=$HERE/assert.php,dst=/t/assert.php,readonly" \
+	--mount "type=bind,src=$HERE/guards.php,dst=/t/guards.php,readonly" \
 	--entrypoint php "$IMAGE" /t/assert.php /r
