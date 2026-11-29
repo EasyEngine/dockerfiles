@@ -601,6 +601,7 @@ nested_fixture() {
 	php_file "$h/old/index.php" 'each( $a );'
 	php_file "$h/old/xmlrpc.php" 'each( $a );'
 	php_file "$h/old/custom.php" 'each( $a );'
+	php_file "$h/old/wp-content/plugins/q/q.php" 'each( $a );'
 	php_file "$wc/plugins/fakecore/index.php" '/* Plugin Name: Fake Core */
 each( $a );'
 	php_file "$wc/plugins/fakecore/wp-settings.php" 'each( $a );'
@@ -899,13 +900,15 @@ wpquotes_fixture() {
 	chmod -R a+rX "$a"
 }
 
-# wpold_fixture <app-dir>: a WordPress CI/CD site, htdocs/current -> releases/3, with errors in the old releases.
+# wpold_fixture <app-dir>: a WordPress CI/CD site, htdocs/current -> releases/3, with errors in the old releases; each
+# release has the index.php nginx serves.
 wpold_fixture() {
 	local h="$1/htdocs"
 	wp_core "$h/releases/3" 6.8.3
 	php_file "$h/releases/3/wp-content/plugins/p/p.php" '/* Plugin Name: P */'
 	php_file "$h/releases/1/wp-content/plugins/old/old.php" 'each( $a );'
 	php_file "$h/releases/2/x.php" 'each( $a );'
+	for r in 1 2 3; do php_file "$h/releases/$r/index.php" 'echo 1;'; done
 	ln -s releases/3 "$h/current"
 	chmod -R a+rX "$1"
 }
@@ -937,7 +940,7 @@ require_fixture() {
 	chmod -R a+rX "$1"
 }
 
-# phar_fixture <app-dir> <none|named|upper|split>: phars, and a plugin file naming one (or not).
+# phar_fixture <app-dir> <none|named|upper|split|pharmacy>: phars, and a plugin file naming one (or a word starting `.phar`).
 phar_fixture() {
 	local p="$1/htdocs/wp-content/plugins/p" pad
 	wp_core "$1/htdocs" 6.8.3
@@ -947,6 +950,7 @@ phar_fixture() {
 	case $2 in
 		named) php_file "$p/boot.php" "include 'phar://' . __DIR__ . '/lib.phar/x.php';" ;;
 		upper) php_file "$p/boot.php" "\$x = 'LIB.PHAR';" ;;
+		pharmacy) php_file "$p/boot.php" "echo 'https://shop.example.pharmacy/';" ;;
 		split)
 			# `.phar` across the first 64 KiB read: 8 bytes of tag and comment start, then the pad, then `*/ $x = 'l`.
 			pad=$(head -c 65516 /dev/zero | tr '\0' a)
@@ -1257,5 +1261,69 @@ burst_fixture() {
 slowlint_fixture() {
 	mkdir -p "$1/htdocs"
 	{ printf '<?php\n'; awk 'BEGIN { for ( i = 0; i < 3500000; i++ ) print "$a = 1 + 2;" }'; } > "$1/htdocs/big.tpl"
+	chmod -R a+rX "$1"
+}
+
+# wpextra_fixture <dir> <dir|parent>: WordPress in <dir>/srv, which run.sh mounts at /srv/wp, and <dir>/app/htdocs a
+# link to it (dir) or to its public/ (parent, wp-config.php one level up); wp-config.php has an error.
+wpextra_fixture() {
+	local w="$1/srv"
+	[ "$2" = parent ] && w="$1/srv/public"
+	wp_core "$w" 6.8.3
+	php_file "$w/wp-content/plugins/p/p.php" '/* Plugin Name: P */'
+	php_file "$1/srv/wp-config.php" 'each( $a );'
+	mkdir -p "$1/app"
+	ln -s "/srv/wp${w#"$1/srv"}" "$1/app/htdocs"
+	chmod -R a+rX "$1"
+}
+
+# contentold_fixture <app-dir>: a WordPress CI/CD site, htdocs/current -> releases/3, whose wp-content links into the
+# previous release, where a plugin has an error.
+contentold_fixture() {
+	local h="$1/htdocs" r
+	for r in 2 3; do wp_core "$h/releases/$r" 6.8.3 && php_file "$h/releases/$r/index.php" 'echo 1;'; done
+	php_file "$h/releases/2/wp-content/plugins/p/p.php" '/* Plugin Name: P */
+each( $a );'
+	ln -s ../2/wp-content "$h/releases/3/wp-content"
+	ln -s releases/3 "$h/current"
+	chmod -R a+rX "$1"
+}
+
+# relname_fixture <app-dir> <noindex|stub>: a php CI/CD site, htdocs/current -> releases/2, whose code requires
+# releases/shared/config.php (an error); the releases serve index.html (noindex) or index.php, and shared/ holds an
+# index.php stub too (stub).
+relname_fixture() {
+	local r="$1/htdocs/releases" n
+	for n in 1 2; do
+		php_file "$r/$n/api/ping.php" 'require __DIR__ . "/../../shared/config.php";'
+		if [ "$2" = noindex ]; then printf '<p>hi</p>\n' > "$r/$n/index.html"; else php_file "$r/$n/index.php" 'echo 1;'; fi
+	done
+	php_file "$r/shared/config.php" 'each( $a );'
+	[ "$2" = stub ] && php_file "$r/shared/index.php" '// Silence is golden.'
+	ln -s releases/2 "$1/htdocs/current"
+	chmod -R a+rX "$1"
+}
+
+# coreout_fixture <dir>: <dir>/app's wp-admin links to /srv/core, which run.sh mounts from <dir>/core (not an extra root),
+# holding a .user.ini.
+coreout_fixture() {
+	wp_core "$1/app/htdocs" 6.8.3
+	rm -rf "$1/app/htdocs/wp-admin"
+	ln -s /srv/core "$1/app/htdocs/wp-admin"
+	mkdir -p "$1/core/sub"
+	printf 'auto_prepend_file = /srv/core/x.php\n' > "$1/core/sub/.user.ini"
+	chmod -R a+rX "$1"
+}
+
+# sparse_fixture <app-dir> <ini|version>: a php site with a 16 GiB sparse .user.ini, or a WordPress install below it
+# with a 16 GiB sparse version.php.
+sparse_fixture() {
+	php_file "$1/htdocs/index.php" 'echo 1;'
+	if [ "$2" = ini ]; then
+		truncate -s 16G "$1/htdocs/.user.ini"
+	else
+		wp_core "$1/htdocs/blog" 6.8.3
+		truncate -s 16G "$1/htdocs/blog/wp-includes/version.php"
+	fi
 	chmod -R a+rX "$1"
 }

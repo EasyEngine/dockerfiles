@@ -421,7 +421,8 @@ phar_fixture "$WORK/phar-info" none
 phar_fixture "$WORK/phar-named" named
 phar_fixture "$WORK/phar-upper" upper
 phar_fixture "$WORK/phar-split" split
-for f in info named upper split; do scan "phar-$f" "$WORK/phar-$f" wp /var/www/htdocs 8.4 600; done
+phar_fixture "$WORK/phar-pharmacy" pharmacy
+for f in info named upper split pharmacy; do scan "phar-$f" "$WORK/phar-$f" wp /var/www/htdocs 8.4 600; done
 # The search for a phar reference in a huge file stops at the deadline.
 pharslow_fixture "$WORK/pharslow"
 start=$SECONDS
@@ -447,6 +448,30 @@ scan burst "$WORK/burst" php /var/www/htdocs 8.4 600 --pids-limit 8
 slowlint_fixture "$WORK/slowlint"
 scan slowlint "$WORK/slowlint" php /var/www/htdocs 8.4 2 -e COMPAT_FILE_TIMEOUT=1
 rm -f "$WORK/slowlint/htdocs/big.tpl"
+
+# WordPress in a mount outside /var/www, wp-config.php in its dir or the one above.
+for v in dir parent; do
+	wpextra_fixture "$WORK/wpextra-$v" "$v"
+	scan "wpextra-$v" "$WORK/wpextra-$v/app" wp /var/www/htdocs 8.4 600 \
+		--mount "type=bind,src=$WORK/wpextra-$v/srv,dst=/srv/wp,readonly" -e COMPAT_EXTRA_ROOTS=/srv/wp
+done
+# A live wp-content linked into an old release; old releases told apart by name and the served index.php.
+contentold_fixture "$WORK/contentold"
+scan contentold "$WORK/contentold" wp /var/www/htdocs/current 8.4 600
+for v in noindex stub; do
+	relname_fixture "$WORK/relname-$v" "$v"
+	scan "relname-$v" "$WORK/relname-$v" php /var/www/htdocs/current 8.4 600
+done
+# A core dir linked outside /var/www and the mounts isn't searched for .user.ini files.
+coreout_fixture "$WORK/coreout"
+scan coreout "$WORK/coreout/app" wp /var/www/htdocs 8.4 600 --mount "type=bind,src=$WORK/coreout/core,dst=/srv/core,readonly"
+# A huge .user.ini or version.php is read only until the deadline.
+for v in ini version; do
+	sparse_fixture "$WORK/sparse-$v" "$v"
+	start=$SECONDS
+	scan "sparse-$v" "$WORK/sparse-$v" php /var/www/htdocs 8.4 3
+	echo $(( SECONDS - start )) > "$RES/sparse-$v.secs"
+done
 
 # Malformed new env.
 scan badargs-served "$WORK/wp" wp /var/www/htdocs 8.4 600 -e COMPAT_SERVED=/etc

@@ -667,8 +667,8 @@ eq( array_column( report( 'sniff-php' )['not_checked'] ?? [], 'reason' ), [ 'unr
 
 $ne = out( 'nested' );
 $r  = report( 'nested' );
-eq( [ $ne['status'] ?? null, field( $ne, 'safe_to_upgrade' ), $ne['errors'] ?? null, $ne['files_checked'] ?? null, $ne['files_not_checked'] ?? null ], [ 'ok', false, 5, 5, 2 ], 'nested: verdict and counts' );
-eq( finding_files( $r ), [ 'directory:htdocs/old::custom.php', 'directory:htdocs/old::index.php', 'directory:htdocs::index.php', 'directory:htdocs::wp-custom.php', 'plugin:fakecore::index.php' ], 'nested: non-core files and every index.php are checked; core (wp-settings.php, wp-includes/) is not' );
+eq( [ $ne['status'] ?? null, field( $ne, 'safe_to_upgrade' ), $ne['errors'] ?? null, $ne['files_checked'] ?? null, $ne['files_not_checked'] ?? null ], [ 'ok', false, 6, 6, 2 ], 'nested: verdict and counts' );
+eq( finding_files( $r ), [ 'directory:htdocs/old::custom.php', 'directory:htdocs/old::index.php', 'directory:htdocs/old::wp-content/plugins/q/q.php', 'directory:htdocs::index.php', 'directory:htdocs::wp-custom.php', 'plugin:fakecore::index.php' ], 'nested: non-core files, also in another install\'s wp-content, and every index.php are checked; core is not' );
 eq(
 	$r['not_checked'] ?? null,
 	[
@@ -678,7 +678,7 @@ eq(
 	'nested: another install\'s core (also inside a plugin, also behind a link) is reported once per install'
 );
 $e = out( 'est-nested' );
-eq( [ $e['php_files'] ?? null, $e['components'] ?? null ], [ 7, 3 ], 'est-nested: counts equal the scan' );
+eq( [ $e['php_files'] ?? null, $e['components'] ?? null ], [ 8, 3 ], 'est-nested: counts equal the scan' );
 
 $hg = out( 'hang' );
 $r  = report( 'hang' );
@@ -898,12 +898,12 @@ $unknown_cores = [
 ];
 eq( report( 'wpquotes' )['not_checked'] ?? null, $unknown_cores, 'wpquotes: an unknown version is never a supported branch' );
 
-eq( [ counts( 'wpold-served' ), report( 'wpold-served' )['excluded_old_releases'] ?? null ], [ [ 'ok', true, 0, 1, 0 ], [ '/var/www/htdocs/releases/1', '/var/www/htdocs/releases/2' ] ], 'wpold-served: nginx serves current: the old releases are left out' );
+eq( [ counts( 'wpold-served' ), report( 'wpold-served' )['excluded_old_releases'] ?? null ], [ [ 'ok', true, 0, 2, 0 ], [ '/var/www/htdocs/releases/1', '/var/www/htdocs/releases/2' ] ], 'wpold-served: nginx serves current: the old releases are left out' );
 foreach ( [ 'wpold-noserved', 'wpold-above', 'wpold-oldcall' ] as $name ) {
-	eq( [ counts( $name ), finding_files( report( $name ) ) ], [ [ 'ok', false, 2, 3, 0 ], [ 'directory:htdocs::releases/1/wp-content/plugins/old/old.php', 'directory:htdocs::releases/2/x.php' ] ], "$name: not sure, above current, or a v3.11.1 call: every release scanned" );
+	eq( [ counts( $name ), finding_files( report( $name ) ) ], [ [ 'ok', false, 2, 6, 0 ], [ 'directory:htdocs::releases/1/wp-content/plugins/old/old.php', 'directory:htdocs::releases/2/x.php' ] ], "$name: not sure, above current, or a v3.11.1 call: every release scanned" );
 }
 eq( report( 'wpold-noserved' )['excluded_old_releases'] ?? null, [], 'wpold-noserved: none left out' );
-eq( [ counts( 'wpold-hint' ), report( 'wpold-hint' )['excluded_old_releases'] ?? null ], [ [ 'ok', false, 1, 2, 0 ], [ '/var/www/htdocs/releases/2' ] ], 'wpold-hint: a scan path in an old release keeps that release scanned' );
+eq( [ counts( 'wpold-hint' ), report( 'wpold-hint' )['excluded_old_releases'] ?? null ], [ [ 'ok', false, 1, 4, 0 ], [ '/var/www/htdocs/releases/2' ] ], 'wpold-hint: a scan path in an old release keeps that release scanned' );
 eq( out( 'phpold-noserved' )['errors'] ?? null, 3, 'phpold-noserved: an empty COMPAT_SERVED leaves no release out on php sites either' );
 
 $er = report( 'extraroot' );
@@ -967,7 +967,7 @@ $ia = [ counts( 'inialias' ), array_column( report( 'inialias' )['not_checked'] 
 $ia_want = [ [ 'ok', null, 0, 2, 1 ], [ '/var/www/htdocs/alias/pre.txt' ] ];
 eq( $ia, $ia_want, 'inialias: a .user.ini is read though a code-named link to it was listed first' );
 
-foreach ( [ 'phar-info' => null, 'phar-named' => 'boot.php', 'phar-upper' => 'boot.php', 'phar-split' => 'boot.php' ] as $name => $by ) {
+foreach ( [ 'phar-info' => null, 'phar-named' => 'boot.php', 'phar-upper' => 'boot.php', 'phar-split' => 'boot.php', 'phar-pharmacy' => null ] as $name => $by ) {
 	$r     = report( $name );
 	$phars = [ '/var/www/htdocs/wp-content/plugins/p/lib.phar', '/var/www/htdocs/wp-cli.phar' ];
 	$named = null === $by ? null : "/var/www/htdocs/wp-content/plugins/p/$by";
@@ -1032,6 +1032,23 @@ eq( [ in_array( 'CompatScanner.Syntax.ParseError', $l74sources, true ), array_co
 
 eq( counts( 'burst' ), [ 'ok', false, 2, 402, 0 ], 'burst: a lint per file, one after another, stays within a pids limit of 8' );
 tool_error( 'slowlint', 'timed out after 2 s at htdocs/big.tpl', 1 );
+
+foreach ( [ 'wpextra-dir', 'wpextra-parent' ] as $name ) {
+	$cfg = comp_of( report( $name ), 'other', 'wp-config.php' )['findings'][0] ?? [];
+	eq( [ counts( $name )[1], $cfg['file'] ?? null ], [ false, 'wp-config.php' ], "$name: wp-config.php of WordPress in an extra root is checked" );
+}
+$co = report( 'contentold' );
+eq( [ comp_of( $co, 'plugin', 'p' )['errors'] ?? null, $co['excluded_old_releases'] ?? null ], [ 1, [] ], 'contentold: a release the live wp-content links into is live code' );
+foreach ( [ 'relname-noindex' => [], 'relname-stub' => [ '/var/www/htdocs/releases/1' ] ] as $name => $old ) {
+	$r = report( $name );
+	eq( [ counts( $name )[1], finding_files( $r ), $r['excluded_old_releases'] ?? null ], [ false, [ 'directory:releases::shared/config.php' ], $old ], "$name: shared/ is scanned; only a release-named dir with the served index.php is old" );
+}
+eq( report( 'coreout' )['not_checked'] ?? null, [ nc( 'directory', 'htdocs/wp-admin', null, './', 'unreadable' ) ], 'coreout: a core dir linked out of /var/www isn\'t searched for .user.ini files' );
+foreach ( [ 'sparse-ini', 'sparse-version' ] as $name ) {
+	tool_error( $name, 'timed out after 3 s while listing files', 1 );
+	$secs = trim( raw( "$name.secs" ) );
+	check( '' !== $secs && (int) $secs <= 10, "$name: a huge file is read only until the deadline ($secs s)" );
+}
 
 $entry = json_decode( raw( 'entrypoint' ), true );
 eq( $entry[2] ?? null, 'memory_limit=1G', 'image: the entrypoint\'s memory limit plus a child\'s 896M is below EE\'s 2g container limit' );

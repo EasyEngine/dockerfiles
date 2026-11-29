@@ -31,7 +31,7 @@ const ANY_SKIPS       = [ 'node_modules', '.git' ];
 const STRUCTURAL      = [ 'plugins', 'themes', 'mu-plugins' ];
 // Core of the WordPress root (wp-settings.php and wp-includes/ in the scanned directory): never scanned.
 const CORE_DIRS       = [ 'wp-admin', 'wp-includes' ];
-// index.php isn't here: it is tiny, and EE validates the root's own loader too.
+// index.php isn't here: sites customise it, so it is scanned like any file.
 const CORE_FILES      = [ 'wp-activate.php', 'wp-blog-header.php', 'wp-comments-post.php', 'wp-config-sample.php', 'wp-cron.php', 'wp-links-opml.php', 'wp-load.php', 'wp-login.php', 'wp-mail.php', 'wp-settings.php', 'wp-signup.php', 'wp-trackback.php', 'xmlrpc.php' ];
 const TYPE_ORDER      = [ 'plugin' => 0, 'theme' => 1, 'mu-plugin' => 2, 'directory' => 3, 'other' => 4 ];
 // Same as EE's REPORT_MAX: EE rejects a larger report anyway.
@@ -54,6 +54,8 @@ const DATA_MAX        = 8388608;
 const MIXED_FLAG      = 0x80000000;
 // What sniff() matches in a file's first SNIFF_BYTES, as one regex (no NUL anywhere, then an open tag), for the manifest.
 const SNIFF_REGEX     = '/\\A(?=[^\\x00]*\\z)[\\s\\S]*?<\\?(?:php(?:\\s|\\z)|=)/i';
+// A release dir's name (a number, a timestamp or a commit hash), which a shared/ or current/ dir never has.
+const RELEASE_NAME    = '/^(?:\\d[\\d._-]*|[0-9a-f]{7,64})\\z/i';
 const PHAR_REGEX      = '/\\.phar(?:\\.(?:tar|zip))?(?:\\.(?:gz|bz2))?\\z/i';
 // Backup copies: never read, so a stale copy can't give "not safe" (a copy code includes is missed, accepted).
 const BACKUP_EXTENSIONS = [ 'bak', 'orig', 'old', 'save', 'swp', 'log', 'sql', 'dist' ];
@@ -280,6 +282,10 @@ final class Scanner {
 
 	/** Reads every .user.ini under a directory, found by name; links to directories aren't followed. */
 	private function iniIn( string $dir ): void {
+		// A core dir linked out of /var/www and the mounts is the walk's own entry; nothing in it is listed.
+		if ( null === $this->resolve( $dir ) ) {
+			return;
+		}
 		$stack = [ $dir ];
 		while ( $stack ) {
 			$d = array_pop( $stack );
@@ -321,7 +327,7 @@ final class Scanner {
 		}
 		$keys   = '(auto_(?:prepend|append)_file|zend\.multibyte|zend\.script_encoding)';
 		$unsure = false;
-		foreach ( lines( $fh ) as $n => $line ) {
+		foreach ( lines( $fh, $this->ticker() ) as $n => $line ) {
 			if ( null === $line ) {
 				$unsure = true;
 				continue;
@@ -364,12 +370,12 @@ final class Scanner {
 	 */
 	private function judgeInstalls(): void {
 		if ( null !== $this->live ) {
-			$this->installs[] = [ 'dir' => $this->live, 'version' => wp_version( $this->live ), 'live' => true ];
+			$this->installs[] = [ 'dir' => $this->live, 'version' => wp_version( $this->live, $this->ticker() ), 'live' => true ];
 		}
 		$nested = array_keys( $this->nested );
 		sort( $nested, SORT_STRING );
 		foreach ( $nested as $dir ) {
-			$version          = wp_version( $dir );
+			$version          = wp_version( $dir, $this->ticker() );
 			$this->installs[] = [ 'dir' => $dir, 'version' => $version, 'live' => false ];
 			if ( in_array( wp_branch( $version ), $this->cfg['wp_supported'], true ) ) {
 				$this->leftOut[] = $dir;
@@ -388,11 +394,12 @@ final class Scanner {
 		$root   = $wp . '/wp-content';
 		$config = $this->wpConfig( $wp );
 		if ( null !== $config ) {
-			// Reported by its real path relative to /var/www (the file to edit), e.g. htdocs/wp-config.php; one linked out of
-			// /var/www by the link, which visit() follows.
+			// By its real path under /var/www (the file to edit), e.g. htdocs/wp-config.php; one linked out of /var/www by the link.
+			// In an extra root (WordPress itself there), by its name in its own directory.
 			$real = @realpath( $config );
 			$path = false !== $real && 0 === strpos( $real, MOUNT_ROOT . '/' ) ? $real : $config;
-			$this->visit( $path, 'wp-config.php', $this->comp( 'other', 'wp-config.php', null, MOUNT_ROOT ) );
+			$base = 0 === strpos( $path, MOUNT_ROOT . '/' ) ? MOUNT_ROOT : dirname( $path );
+			$this->visit( $path, 'wp-config.php', $this->comp( 'other', 'wp-config.php', null, $base ) );
 		}
 
 		$main       = null;
@@ -509,6 +516,15 @@ final class Scanner {
 		$this->pins[ $root ] = $real;
 		$this->contentReal   = $real;
 		$this->markDir( $real );
+		// A content root inside an old release (`wp-content -> ../2/wp-content`) makes that release live code.
+		$this->oldReleases = array_values(
+			array_filter(
+				$this->oldReleases,
+				static function ( $old ) use ( $real ) {
+					return 0 !== strpos( $real . '/', $old . '/' );
+				}
+			)
+		);
 		return true;
 	}
 
@@ -559,9 +575,8 @@ final class Scanner {
 	}
 
 	/**
-	 * CI/CD layout of a php site: the first `current` symlink on the public path,
-	 * pointing at a direct child of a real `releases/` dir next to it (as site-command's
-	 * backup detects it). Returns the other releases, which aren't scanned.
+	 * CI/CD layout: the first `current` symlink on the served path, pointing at a direct child of a real `releases/` dir
+	 * next to it (as site-command's backup detects it). Returns the other releases, which aren't scanned.
 	 *
 	 * @return string[]
 	 */
@@ -582,16 +597,17 @@ final class Scanner {
 			if ( is_link( $releases ) || ! is_dir( $releases ) || ! $this->inside( $releases ) || dirname( $live ) !== $releases ) {
 				return [];
 			}
-			// An old release holds what the live one serves (its index.php, else the served dir), so a shared/ dir is walked;
-			// so is a release holding the scan path, which EE's WordPress hint may name (a stale wp-cli.yml path).
-			$served = substr( $publicDir, strlen( $path ) );
-			$index  = is_file( $live . $served . '/index.php' );
-			$marker = $served . ( $index ? '/index.php' : '' );
-			$scan   = realpath( $this->cfg['path'] ) . '/';
-			$old    = [];
+			// An old release is release-named and holds the index.php nginx serves from the live one; without one there,
+			// nothing tells a release from a shared/ dir. A release holding the scan path (a stale wp-cli.yml path) is scanned.
+			$marker = substr( $publicDir, strlen( $path ) ) . '/index.php';
+			if ( ! is_file( $live . $marker ) ) {
+				return [];
+			}
+			$scan = realpath( $this->cfg['path'] ) . '/';
+			$old  = [];
 			foreach ( (array) $this->readDir( $releases ) as $name ) {
 				$dir     = $releases . '/' . $name;
-				$release = ! is_link( $dir ) && is_dir( $dir ) && ( $index ? is_file( $dir . $marker ) : is_dir( $dir . $marker ) );
+				$release = preg_match( RELEASE_NAME, $name ) && ! is_link( $dir ) && is_file( $dir . $marker );
 				if ( $dir !== $live && $release && 0 !== strpos( $scan, $dir . '/' ) ) {
 					$old[] = $dir;
 				}
@@ -1055,8 +1071,9 @@ final class Scanner {
 				fclose( $fh );
 				throw $this->timedOutAt( $path );
 			}
-			$found = (bool) preg_match( '#phar://|\.phar#i', $tail . $chunk );
-			$tail  = substr( $chunk, -6 );
+			// Not `.pharmacy`; a `.phar` at a read's end matches, so a cut word errs to "can't confirm".
+			$found = (bool) preg_match( '#phar://|\.phar(?![a-z0-9_])#i', $tail . $chunk );
+			$tail  = substr( $chunk, -7 );
 		}
 		fclose( $fh );
 		return $found;
@@ -1094,6 +1111,7 @@ final class Scanner {
 					$ok = false;
 					break;
 				}
+				$this->tick();
 				$more = fread( $fh, 65536 );
 				if ( false === $more || ( '' === $more && ! feof( $fh ) ) ) {
 					$ok = false; // A failed read: not known to be data.
@@ -1350,6 +1368,13 @@ final class Scanner {
 		return false;
 	}
 
+	/** tick() for a reader outside the class, per line or chunk read. */
+	private function ticker(): Closure {
+		return function () {
+			$this->tick();
+		};
+	}
+
 	private function tick(): void {
 		if ( 0 === ( ++$this->ticks % 500 ) && microtime( true ) >= $this->listDeadline ) {
 			if ( ! $this->isScan ) {
@@ -1388,6 +1413,10 @@ final class Scanner {
 		$base = $this->comps[ $comp ]['base'];
 		if ( $path === $base ) {
 			return '.';
+		}
+		// Listed by a name that doesn't lead back to it, a file would later count as deleted, not as checked.
+		if ( 0 !== strpos( $path, $base . '/' ) ) {
+			throw new ToolError( 'internal error: ' . clean_text( $path ) . ' is outside ' . clean_text( $base ) );
 		}
 		return substr( $path, strlen( $base ) + 1 );
 	}
@@ -2812,13 +2841,13 @@ function mount_path( string $path, string $what ): string {
  * An install's version: exactly one `$wp_version = '…';` or `"…"` line holding a plain version of at most 64 characters
  * (EE prints it as given), else '' (unknown).
  */
-function wp_version( string $dir ): string {
+function wp_version( string $dir, callable $tick ): string {
 	$fh = open_regular( $dir . '/wp-includes/version.php' );
 	if ( null === $fh ) {
 		return '';
 	}
 	$lines = [];
-	foreach ( lines( $fh ) as $line ) {
+	foreach ( lines( $fh, $tick ) as $line ) {
 		// A line too long to read may hold it: then the version is unknown.
 		if ( null === $line || preg_match( '/\$wp_version\s*=/', $line ) ) {
 			$lines[] = (string) $line;
@@ -2836,13 +2865,15 @@ function wp_version( string $dir ): string {
 
 /**
  * A file's lines without their `\n`, or null for one longer than LINE_MAX - 2 bytes, so no file size matters.
+ * $tick runs per read, so a huge file can't outlast the deadline.
  *
  * @param resource $fh
  * @return Generator<int,string|null>
  */
-function lines( $fh ): Generator {
+function lines( $fh, callable $tick ): Generator {
 	$long = false;
 	while ( false !== ( $piece = fgets( $fh, LINE_MAX ) ) ) {
+		$tick();
 		if ( "\n" !== substr( $piece, -1 ) && ! feof( $fh ) ) {
 			$long = true;
 			continue;
