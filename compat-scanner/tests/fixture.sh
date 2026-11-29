@@ -1488,6 +1488,15 @@ shortup_fixture() {
 	printf '<html>\n<? $x = each( $a ); ?>\n' > "$a/view.php"
 	chmod -R a+rX "$1"
 }
+# rellink_fixture <app-dir> <rels|up|project>: php_release_fixture with shared/rels -> ../releases, shared/up -> .., or htdocs a link to project/, through which nginx serves.
+rellink_fixture() {
+	php_release_fixture "$1" real
+	case $2 in
+		rels) ln -s ../releases "$1/htdocs/shared/rels" ;;
+		up) ln -s .. "$1/htdocs/shared/up" ;;
+		project) mv "$1/htdocs" "$1/project" && ln -s project "$1/htdocs" ;;
+	esac
+}
 # sub/.user.ini turns short tags on; page.php's `<?` block hides a `<?php` block from PHP when short tags are on, and requests outside sub/ run it with them off.
 shorthide_fixture() {
 	local h="$1/htdocs"

@@ -545,6 +545,10 @@ for row in above: abovelink:ini aboveup:up; do
 	userinc_fixture "$WORK/userinc-${row%%:*}" .:/var/www/htdocs/previous/lib . "${row#*:}"
 	scan "userinc-${row%%:*}" "$WORK/userinc-${row%%:*}" php /var/www/htdocs/current/public 8.0 600
 done
+for v in rels up project; do
+	rellink_fixture "$WORK/rellink-$v" "$v"
+	scan "rellink-$v" "$WORK/rellink-$v" php /var/www/htdocs/current/public 8.4 600
+done
 shorthide_fixture "$WORK/shorthide"
 scan shorthide "$WORK/shorthide" php /var/www/htdocs 8.0 600
 for v in flat release; do shortiniwp_fixture "$WORK/shortiniwp-$v" "$v"; done

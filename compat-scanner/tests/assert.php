@@ -1218,6 +1218,11 @@ $ui = [ nc( 'other', '', null, '/var/www/htdocs/current/.user.ini', 'unreadable'
 foreach ( [ 'above' => [], 'abovelink' => $ui, 'aboveup' => $ui ] as $row => $want ) {
 	eq( report( "userinc-$row" )['not_checked'] ?? null, $want, "userinc-$row: a .user.ini above the doc root is an unreadable entry only when public/ links to it" );
 }
+foreach ( [ 'rels' => [ 'rels/', '/var/www/htdocs' ], 'up' => [ 'up/', '/var/www/htdocs' ], 'project' => [ null, '/var/www/project' ] ] as $v => list( $file, $site ) ) {
+	$want = [ $file ? [ nc( 'directory', 'shared', null, $file, 'unreadable' ) ] : [], [ "$site/releases/1" ] ];
+	$r    = report( "rellink-$v" );
+	eq( [ $r['not_checked'] ?? null, $r['excluded_old_releases'] ?? null ], $want, "rellink-$v: a link to releases/ or an ancestor of it is an unreadable entry, unless nginx serves through it" );
+}
 // A documented limit: short tags on for the whole scan check page.php without the block they hide.
 eq( counts( 'shorthide' ), [ 'ok', true, 0, 1, 0 ], 'shorthide: a `<?` block that hides a `<?php` block with short tags on goes unreported (known limit)' );
 foreach ( [ 'shortiniwp-flat', 'shortiniwp-release' ] as $name ) {

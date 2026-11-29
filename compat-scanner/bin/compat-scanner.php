@@ -917,7 +917,21 @@ final class Scanner {
 	 */
 	private function inScope( string $path, string $real ): bool {
 		$why = $this->scopeWhy( $real );
-		return null === $why || ( 'anchor' === $why && $path === $real && ! in_array( $real, [ MOUNT_ROOT, $this->rootReal, $this->contentReal ], true ) );
+		$in  = null === $why || ( 'anchor' === $why && $path === $real && ! in_array( $real, [ MOUNT_ROOT, $this->rootReal, $this->contentReal ], true ) );
+		return $in && ! $this->linkAboveOld( $path, $real );
+	}
+
+	/** A link to the releases/ dir or an ancestor of it leads into the old releases, unless nginx serves through it (`htdocs -> project`). */
+	private function linkAboveOld( string $path, string $real ): bool {
+		if ( ! is_link( $path ) || under( $this->servedPath(), [ $path ] ) ) {
+			return false;
+		}
+		foreach ( $this->oldReleases as $old ) {
+			if ( 0 === strpos( $old, $real . '/' ) ) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	private function walk( string $dir, int $comp ): void {
@@ -1282,10 +1296,9 @@ final class Scanner {
 	}
 
 	/**
-	 * A link to what the scanner never reads (an old release, the root's core) is not_checked as the link itself: dropping
-	 * it would leave code it serves or includes unread. Links to an ancestor are walked through their real path, and
-	 * another install's core is its nested_wordpress entry. A link beside `current` to a whole old release is a release
-	 * pointer (`previous -> releases/1`), like `current` itself.
+	 * A link to what the scanner never reads (an old release, releases/ or an ancestor of it, the root's core) is not_checked as
+	 * the link itself: dropping it would leave code it serves or includes unread. Other ancestors are walked by their real path,
+	 * another install's core is its nested_wordpress entry, and `previous -> releases/1` is a release pointer like `current`.
 	 */
 	private function unreadLink( string $path, string $real, int $comp, string $file ): void {
 		if ( ! is_link( $path ) ) {
@@ -1296,7 +1309,7 @@ final class Scanner {
 		if ( $dir ) {
 			$this->dirLinks[ $this->linkLocation( $path ) ] = $real;
 		}
-		$why = $this->scopeWhy( $real );
+		$why = $this->linkAboveOld( $path, $real ) ? 'old' : $this->scopeWhy( $real );
 		if ( 'old' !== $why && 'core' !== $why ) {
 			return;
 		}
