@@ -351,16 +351,16 @@ final class Scanner {
 	}
 
 	/**
-	 * Collects a .user.ini's auto_prepend_file and auto_append_file values. A line too long to read, or zend.multibyte or
-	 * zend.script_encoding (PHP then reads the code in another encoding than PHPCS), makes the file itself an unreadable
-	 * entry, as EE does for its ini files.
+	 * Collects a .user.ini's auto_prepend_file and auto_append_file values. A line too long to read, zend.multibyte or
+	 * zend.script_encoding (PHP then reads the code in another encoding than PHPCS), or an include_path into a left-out
+	 * old release makes the file itself an unreadable entry, as EE does for its ini files.
 	 */
 	private function userIni( string $path, string $real, string $dir ): void {
 		$fh = open_regular( $real );
 		if ( null === $fh ) {
 			return;
 		}
-		$keys   = '(auto_(?:prepend|append)_file|zend\.multibyte|zend\.script_encoding|short_open_tag)';
+		$keys   = '(auto_(?:prepend|append)_file|zend\.multibyte|zend\.script_encoding|short_open_tag|include_path)';
 		$unsure = false;
 		foreach ( lines( $fh, $this->ticker() ) as $n => $line ) {
 			if ( null === $line ) {
@@ -381,6 +381,10 @@ final class Scanner {
 					$this->shortIni[ dirname( $path ) ] = $on;
 					continue;
 				}
+				if ( 'include_path' === $key ) {
+					$unsure = $unsure || $this->reachesOld( $value );
+					continue;
+				}
 				if ( '' === $value || ( 'zend.multibyte' === $key && '0' === $value ) ) {
 					continue;
 				}
@@ -395,6 +399,17 @@ final class Scanner {
 		if ( $unsure ) {
 			$this->notChecked( $this->comp( 'other', '', null, MOUNT_ROOT ), $path, 'unreadable', $real );
 		}
+	}
+
+	/** Whether an include_path may lead PHP into a left-out old release: an absolute entry into one, or a `${` PHP fills in from the environment. */
+	private function reachesOld( string $includePath ): bool {
+		foreach ( $this->oldReleases ? explode( ':', $includePath ) : [] as $entry ) {
+			$real = '/' === substr( $entry, 0, 1 ) ? $this->resolve( $entry ) : null;
+			if ( false !== strpos( $entry, '${' ) || ( null !== $real && $this->inOldRelease( $real ) ) ) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	/**
@@ -1224,10 +1239,8 @@ final class Scanner {
 	 * ancestor, walked anyway), 'core' (the live root's core) or 'nested' (another install's core); null when in scope.
 	 */
 	private function scopeWhy( string $real ): ?string {
-		foreach ( $this->oldReleases as $old ) {
-			if ( 0 === strpos( $real . '/', $old . '/' ) ) {
-				return 'old';
-			}
+		if ( $this->inOldRelease( $real ) ) {
+			return 'old';
 		}
 		foreach ( [ $this->contentReal, $this->rootReal ] as $anchor ) {
 			if ( null !== $anchor && 0 === strpos( $anchor . '/', $real . '/' ) ) {
@@ -1239,6 +1252,16 @@ final class Scanner {
 			return null;
 		}
 		return $install === $this->live ? 'core' : 'nested';
+	}
+
+	/** Whether a real path is a left-out old release or inside one. */
+	private function inOldRelease( string $real ): bool {
+		foreach ( $this->oldReleases as $old ) {
+			if ( 0 === strpos( $real . '/', $old . '/' ) ) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	/**

@@ -1207,6 +1207,11 @@ eq( finding_files( report( 'shortwplink' ) ), [ 'plugin:p::view.php' ], 'shortwp
 eq( finding_files( report( 'shortlinkoff-on' ) ), [], "shortlinkoff-on: a linked doc root's .user.ini Off holds over the default" );
 eq( finding_files( report( 'shortinilink' ) ), [ 'directory:public::view.php' ], "shortinilink: a .user.ini linked into the doc root counts there, whichever name the walk reads first" );
 eq( finding_files( report( 'shortinilinkoff-on' ) ), [], "shortinilinkoff-on: a .user.ini Off linked into the doc root holds over the default there" );
+$ui = [ nc( 'other', '', null, '/var/www/htdocs/current/public/.user.ini', 'unreadable' ) ];
+foreach ( [ 'prev' => $ui, 'env' => $ui, 'usr' => [], 'live' => [], 'rel' => [] ] as $row => $want ) {
+	eq( report( "userinc-$row" )['not_checked'] ?? null, $want, "userinc-$row: a .user.ini include_path is an unreadable entry only when it may lead into a left-out old release" );
+}
+eq( [ counts( 'userinc-prev-unsure' ), finding_files( report( 'userinc-prev-unsure' ) ) ], [ [ 'ok', false, 1, 3, 0 ], [ 'directory:previous::lib/x.php' ] ], 'userinc-prev-unsure: with nothing left out, the old release is checked and the include_path gives no entry' );
 foreach ( [ 'shortiniwp-flat', 'shortiniwp-release' ] as $name ) {
 	eq( finding_files( report( $name ) ), [ 'plugin:p::view.php' ], "$name: a WordPress root's .user.ini turns short tags on for its plugins" );
 }

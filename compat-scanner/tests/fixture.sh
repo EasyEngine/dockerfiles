@@ -1464,6 +1464,17 @@ shortinilink_fixture() {
 	printf '<html>\n<? $x = each( $a ); ?>\n' > "$h/public/view.php"
 	chmod -R a+rX "$1"
 }
+# userinc_fixture <app-dir> <include_path>: release 2 is current and release 1 previous; release 2's public/.user.ini sets include_path, and only release 1 has lib/x.php.
+userinc_fixture() {
+	local h="$1/htdocs"
+	mkdir -p "$h/releases/1/lib" "$h/releases/1/public" "$h/releases/2/lib" "$h/releases/2/public"
+	ln -s releases/2 "$h/current" && ln -s releases/1 "$h/previous"
+	printf 'include_path = "%s"\n' "$2" > "$h/releases/2/public/.user.ini"
+	php_file "$h/releases/2/public/index.php" 'require "x.php";'
+	php_file "$h/releases/1/public/index.php" 'echo 1;'
+	php_file "$h/releases/1/lib/x.php" '$a = [ 1 ]; each( $a );'
+	chmod -R a+rX "$1"
+}
 # gatechain_fixture <app-dir>: package files loaded only from the next minors on through if/elseif chains (PHP 8.4 syntax in x.php, a PHP 8.2 class in b81.php), and loads that don't gate them.
 gatechain_fixture() {
 	local v="$1/htdocs/vendor" d
