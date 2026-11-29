@@ -1191,8 +1191,7 @@ $want = [ 'directory:../lib::beside.php', 'directory:off::quiet.php', 'other:::o
 eq( finding_files( report( 'shortini' ) ), $want, 'shortini: short tags on where a .user.ini from the doc root down turns them on, and beside the doc root' );
 $want = [ 'directory:sub::off/below.php', 'directory:sub::on.php', 'other:::top.php' ];
 eq( finding_files( report( 'shortdeep' ) ), $want, 'shortdeep: a .user.ini that turns short tags on anywhere below the doc root counts for every file' );
-eq( finding_files( report( 'shortrootoff-on' ) ), [], "shortrootoff-on: the doc root's .user.ini Off holds over the default" );
-eq( finding_files( report( 'shortrootoff-unsure' ) ), [ 'directory:sub::on.php', 'other:::top.php' ], "shortrootoff-unsure: with COMPAT_SERVED empty the doc root may lie deeper, so the scan path's Off doesn't hold over the default" );
+eq( finding_files( report( 'shortrootoff-on' ) ), [ 'directory:sub::on.php', 'other:::top.php' ], "shortrootoff-on: a .user.ini Off never holds over EE's On, since PHP-FPM may skip the doc root's .user.ini" );
 foreach ( [ 'shortrootsub', 'shortrootsub-on' ] as $name ) {
 	eq( finding_files( report( $name ) ), [ 'directory:sub::on.php', 'other:::top.php' ], "$name: a deeper On counts over the doc root's Off" );
 }
@@ -1204,9 +1203,9 @@ foreach ( [ 'app' => 'directory:app::view.php', 'zz' => 'directory:public::share
 	eq( finding_files( report( "shortshared-$d" ) ), [ $file ], "shortshared-$d: a .user.ini On in a directory linked in below the doc root counts" );
 }
 eq( finding_files( report( 'shortwplink' ) ), [ 'plugin:p::view.php' ], 'shortwplink: a .user.ini On in a plugin linked in from outside the doc root counts' );
-eq( finding_files( report( 'shortlinkoff-on' ) ), [], "shortlinkoff-on: a linked doc root's .user.ini Off holds over the default" );
+eq( finding_files( report( 'shortlinkoff-on' ) ), [ 'directory:app::public/view.php' ], "shortlinkoff-on: a linked doc root's .user.ini Off doesn't hold over EE's On" );
 eq( finding_files( report( 'shortinilink' ) ), [ 'directory:public::view.php' ], "shortinilink: a .user.ini linked into the doc root counts there, whichever name the walk reads first" );
-eq( finding_files( report( 'shortinilinkoff-on' ) ), [], "shortinilinkoff-on: a .user.ini Off linked into the doc root holds over the default there" );
+eq( finding_files( report( 'shortinilinkoff-on' ) ), [ 'directory:public::view.php' ], "shortinilinkoff-on: a .user.ini Off linked into the doc root doesn't hold over EE's On" );
 $ui = [ nc( 'other', '', null, '/var/www/htdocs/current/public/.user.ini', 'unreadable' ) ];
 foreach ( [ 'prev' => $ui, 'env' => $ui, 'usr' => [], 'live' => [], 'rel' => [] ] as $row => $want ) {
 	eq( report( "userinc-$row" )['not_checked'] ?? null, $want, "userinc-$row: a .user.ini include_path is an unreadable entry only when it may lead into a left-out old release" );

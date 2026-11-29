@@ -1415,7 +1415,7 @@ return array(
 	chmod -R a+rX "$1"
 	chmod 0 "$v/acme/unreadsib/load.php"
 }
-# short_open_tag off in the doc root's .user.ini (on <app>/htdocs/sub/.user.ini too with a second argument): the doc root's value holds over the default.
+# short_open_tag off in the doc root's .user.ini (on <app>/htdocs/sub/.user.ini too with a second argument).
 shortrootoff_fixture() {
 	local h="$1/htdocs" f
 	mkdir -p "$h/sub" && printf 'short_open_tag = Off\n' > "$h/.user.ini"

@@ -128,8 +128,8 @@ final class Scanner {
 	private $seenDirs = [];
 	/** @var array<int,array<int,bool>> Listed files by device and inode. */
 	private $seenFiles = [];
-	/** @var array<int,array<int,string>> Real directory of the .user.ini files read, by device and inode: another name of one may be code. */
-	private $seenInis = [];
+	/** @var array<string,string[]> Directories naming each .user.ini read (real and as walked), by `dev:ino`: PHP reads a linked one as theirs. */
+	private $iniDirs = [];
 	/** @var array<string,string|false> Real paths of the site path and content root when listed. */
 	private $pins = [];
 	/** @var int */
@@ -161,8 +161,8 @@ final class Scanner {
 	private $skippedDirs = [];
 	/** @var string A PHP open tag, as a regex. */
 	private $openTag;
-	/** @var array<string,bool> short_open_tag of the .user.ini files that set it, by the real path of their directory and the path as walked. */
-	private $shortIni = [];
+	/** @var array<string,bool> The .user.ini files that turn short_open_tag on, by `dev:ino`. */
+	private $shortOn = [];
 	/** @var array<string,string> Real targets of the links to directories met, by the link's real directory and name. */
 	private $dirLinks = [];
 	/** @var bool short_open_tag PHPCS and the lint check every file with. */
@@ -338,30 +338,28 @@ final class Scanner {
 		if ( false === $st ) {
 			return;
 		}
-		$dir   = (string) $this->resolve( dirname( $path ) );
-		$first = $this->seenInis[ $st['dev'] ][ $st['ino'] ] ?? null;
-		if ( null === $first ) {
-			$this->seenInis[ $st['dev'] ][ $st['ino'] ] = $dir;
-			$this->userIni( $path, $real, $dir );
-		} elseif ( isset( $this->shortIni[ $first ] ) ) {
-			// PHP reads a linked .user.ini as this directory's own.
-			$this->shortIni[ $dir ]             = $this->shortIni[ $first ];
-			$this->shortIni[ dirname( $path ) ] = $this->shortIni[ $first ];
+		$key   = $st['dev'] . ':' . $st['ino'];
+		$first = ! isset( $this->iniDirs[ $key ] );
+		$this->iniDirs[ $key ][] = $this->resolve( dirname( $path ) ) ?? dirname( $path );
+		$this->iniDirs[ $key ][] = dirname( $path );
+		if ( $first ) {
+			$this->userIni( $path, $real, $key );
 		}
 	}
 
 	/**
-	 * Collects a .user.ini's auto_prepend_file and auto_append_file values. A line too long to read, zend.multibyte or
-	 * zend.script_encoding (PHP then reads the code in another encoding than PHPCS), or an include_path into a left-out
-	 * old release makes the file itself an unreadable entry, as EE does for its ini files.
+	 * Collects a .user.ini's auto_prepend_file and auto_append_file values, and whether it turns short tags on. A line too
+	 * long to read, zend.multibyte or zend.script_encoding (PHP then reads the code in another encoding than PHPCS), or an
+	 * include_path into a left-out old release makes the file itself an unreadable entry, as EE does for its ini files.
 	 */
-	private function userIni( string $path, string $real, string $dir ): void {
+	private function userIni( string $path, string $real, string $key ): void {
 		$fh = open_regular( $real );
 		if ( null === $fh ) {
 			return;
 		}
 		$keys   = '(auto_(?:prepend|append)_file|zend\.multibyte|zend\.script_encoding|short_open_tag|include_path)';
 		$unsure = false;
+		$short  = false;
 		foreach ( lines( $fh, $this->ticker() ) as $n => $line ) {
 			if ( null === $line ) {
 				$unsure = true;
@@ -372,23 +370,20 @@ final class Scanner {
 			foreach ( explode( "\r", $line ) as $part ) {
 				// Directive names are case-sensitive: PHP ignores a mis-cased one.
 				$value = preg_match( '/^\s*(?:\[[^\]]*\]\s*)*' . $keys . '\s*=(.*)$/', $part, $m ) ? ini_value( $m[2] ) : '';
-				$key   = $m[1] ?? '';
-				if ( 'short_open_tag' === $key ) {
+				$name  = $m[1] ?? '';
+				if ( 'short_open_tag' === $name ) {
 					// PHP's boolean: on, yes or true, else the number (an unquoted Off reads as '').
-					$on = in_array( strtolower( $value ), [ 'on', 'yes', 'true' ], true ) || 0 !== (int) $value;
-					// The doc root's own value is matched by real path, an On below it by either name.
-					$this->shortIni[ $dir ]             = $on;
-					$this->shortIni[ dirname( $path ) ] = $on;
+					$short = in_array( strtolower( $value ), [ 'on', 'yes', 'true' ], true ) || 0 !== (int) $value;
 					continue;
 				}
-				if ( 'include_path' === $key ) {
+				if ( 'include_path' === $name ) {
 					$unsure = $unsure || $this->reachesOld( $value );
 					continue;
 				}
-				if ( '' === $value || ( 'zend.multibyte' === $key && '0' === $value ) ) {
+				if ( '' === $value || ( 'zend.multibyte' === $name && '0' === $value ) ) {
 					continue;
 				}
-				if ( 0 === strpos( $key, 'auto_' ) ) {
+				if ( 0 === strpos( $name, 'auto_' ) ) {
 					$this->required[] = $value;
 				} else {
 					$unsure = true;
@@ -396,6 +391,9 @@ final class Scanner {
 			}
 		}
 		fclose( $fh );
+		if ( $short ) {
+			$this->shortOn[ $key ] = true;
+		}
 		if ( $unsure ) {
 			$this->notChecked( $this->comp( 'other', '', null, MOUNT_ROOT ), $path, 'unreadable', $real );
 		}
@@ -1835,33 +1833,33 @@ final class Scanner {
 	}
 
 	/**
-	 * short_open_tag for every file, unless the pool locks it: on when the doc root's value (its .user.ini, else the default; only the default when COMPAT_SERVED is empty) is on or any .user.ini below the doc root, by either name or through a link in it, turns it on. PHP-FPM applies the requested script's chain, and that script may include any file of the site.
+	 * short_open_tag for every file, unless the pool locks it: on when EE's value is on or a .user.ini below the doc root,
+	 * by any name, turns it on. PHP-FPM applies the requested script's chain, and that script may include any file of the
+	 * site. An Off never counts: FPM skips the doc root's chain when SCRIPT_FILENAME spells the root differently.
 	 */
 	private function shortTags(): bool {
-		$root = is_string( $this->cfg['served'] ) && '' !== $this->cfg['served'] ? $this->cfg['served'] : $this->cfg['path'];
-		if ( $this->cfg['short_locked'] ) {
+		if ( $this->cfg['short_locked'] || $this->cfg['short_tags'] ) {
 			return $this->cfg['short_tags'];
 		}
-		$real = $this->pins[ $root ] ?: $root;
-		$on   = array_keys( $this->shortIni, true, true );
-		foreach ( $on ? array_merge( [ $root ], $this->rootTops( $real ) ) : [] as $top ) {
-			foreach ( $on as $dir ) {
-				if ( 0 === strpos( $dir . '/', $top . '/' ) ) {
+		$tops = $this->rootTops();
+		foreach ( array_keys( $this->shortOn ) as $key ) {
+			foreach ( $this->iniDirs[ $key ] as $dir ) {
+				if ( under( $dir, $tops ) ) {
 					return true;
 				}
 			}
 		}
-		// COMPAT_SERVED empty: the real doc root may lie deeper, where the scan path's Off doesn't apply.
-		if ( '' === $this->cfg['served'] ) {
-			return $this->cfg['short_tags'];
-		}
-		return $this->shortIni[ $real ] ?? $this->cfg['short_tags'];
+		return false;
 	}
 
-	/** The real doc root and the real targets of the links to directories below it, through which PHP spells request paths too. */
-	private function rootTops( string $root ): array {
-		$tops = [ $root ];
-		for ( $i = 0; $i < count( $tops ); $i++ ) {
+	/**
+	 * The doc root as sent and by its real path, then the real targets of the links to directories below it, through
+	 * which PHP spells request paths too.
+	 */
+	private function rootTops(): array {
+		$root = is_string( $this->cfg['served'] ) && '' !== $this->cfg['served'] ? $this->cfg['served'] : $this->cfg['path'];
+		$tops = [ $root, $this->pins[ $root ] ?: $root ];
+		for ( $i = 1; $i < count( $tops ); $i++ ) {
 			foreach ( $this->dirLinks as $link => $target ) {
 				if ( 0 === strpos( $link, $tops[ $i ] . '/' ) && ! in_array( $target, $tops, true ) ) {
 					$tops[] = $target;
@@ -3106,6 +3104,16 @@ function tool_versions( string $image ): array {
 		$out['image'] = $image;
 	}
 	return $out;
+}
+
+/** Whether a path is one of the directories or lies below one. */
+function under( string $path, array $dirs ): bool {
+	foreach ( $dirs as $dir ) {
+		if ( 0 === strpos( $path . '/', $dir . '/' ) ) {
+			return true;
+		}
+	}
+	return false;
 }
 
 function odd_path( string $path ): bool {
