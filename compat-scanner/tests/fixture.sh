@@ -1366,5 +1366,16 @@ if ( \PHP_VERSION_ID < 80500 ) {
 	php_file "$v/acme/from84/bootstrap.php" "if ( \\PHP_VERSION_ID >= 80400 ) {
 	require __DIR__ . '/bootstrap85.php';
 }"
+	# A string with a quote in it before the gated require, and before an ungated one beside it.
+	for d in quoted quotedgate; do mkdir -p "$v/acme/$d" && cp "$HERE/symfony-polyfill/polyfill-uuid/bootstrap85.php" "$v/acme/$d/"; done
+	php_file "$v/acme/quoted/gate.php" "if ( \\PHP_VERSION_ID >= 80500 ) {
+	require __DIR__ . '/bootstrap85.php';
+}"
+	php_file "$v/acme/quoted/other.php" "\$n = \"it's\";
+require __DIR__ . '/bootstrap85.php';"
+	php_file "$v/acme/quotedgate/gate.php" "\$n = \"it's\";
+if ( \\PHP_VERSION_ID >= 80500 ) {
+	require __DIR__ . '/bootstrap85.php';
+}"
 	chmod -R a+rX "$1"
 }

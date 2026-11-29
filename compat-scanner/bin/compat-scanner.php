@@ -2360,12 +2360,14 @@ final class Scanner {
 		$gate   = '/\bif \( \\\\?PHP_VERSION_ID >= ([1-9][0-9]*) \) \{ (?:return )?(?:require|include)(?:_once)? __DIR__ \. ([\'"])\/([^\/\'"]+)\2 ; \}/';
 		$loads  = [];
 		foreach ( (array) $this->readDir( $dir ) as $file ) {
-			$code = $this->isPhpName( $file ) ? code_words( $dir . '/' . $file ) : '';
-			preg_match_all( '/[\'"](?:[^\'"]*\/)?([^\/\'"]+)[\'"]/', $code, $strings );
-			foreach ( array_filter( $strings[1], [ $this, 'isPhpName' ] ) as $named ) {
-				$loads[ $file ][ $named ] = [ $loads[ $file ][ $named ][0] ?? 0, ( $loads[ $file ][ $named ][1] ?? 0 ) + 1 ];
+			$tokens = $this->isPhpName( $file ) ? code_tokens( $dir . '/' . $file ) : [];
+			foreach ( $tokens as list( $id, $text ) ) {
+				$named = basename( trim( $text, '\'"' ) );
+				if ( in_array( $id, [ T_CONSTANT_ENCAPSED_STRING, T_ENCAPSED_AND_WHITESPACE ], true ) && $this->isPhpName( $named ) ) {
+					$loads[ $file ][ $named ] = [ $loads[ $file ][ $named ][0] ?? 0, ( $loads[ $file ][ $named ][1] ?? 0 ) + 1 ];
+				}
 			}
-			preg_match_all( $gate, $code, $gates, PREG_SET_ORDER );
+			preg_match_all( $gate, implode( ' ', array_column( $tokens, 1 ) ), $gates, PREG_SET_ORDER );
 			foreach ( $gates as $m ) {
 				if ( (int) $m[1] > $target ) {
 					$loads[ $file ][ $m[3] ][0]++;
@@ -2947,24 +2949,25 @@ function native_since(): array {
 	return $since;
 }
 
-/** A code file's tokens, without whitespace and comments, joined by single spaces; '' when it can't be read or is over 1 MiB. */
-function code_words( string $path ): string {
+/** @return array<int,array{0:int|string,1:string}> A code file's tokens without whitespace and comments; [] when it can't be read or is over 1 MiB. */
+function code_tokens( string $path ): array {
 	$fh = open_regular( $path );
 	if ( null === $fh ) {
-		return '';
+		return [];
 	}
 	$code = (string) fread( $fh, 1048577 );
 	fclose( $fh );
 	if ( strlen( $code ) > 1048576 ) {
-		return '';
+		return [];
 	}
-	$words = [];
+	$tokens = [];
 	foreach ( token_get_all( $code ) as $token ) {
-		if ( ! is_array( $token ) || ! in_array( $token[0], [ T_WHITESPACE, T_COMMENT, T_DOC_COMMENT ], true ) ) {
-			$words[] = is_array( $token ) ? $token[1] : $token;
+		$token = is_array( $token ) ? $token : [ $token, $token ];
+		if ( ! in_array( $token[0], [ T_WHITESPACE, T_COMMENT, T_DOC_COMMENT ], true ) ) {
+			$tokens[] = [ $token[0], $token[1] ];
 		}
 	}
-	return implode( ' ', $words );
+	return $tokens;
 }
 
 /** major.minor of a WordPress version, as EE's support table names branches. */

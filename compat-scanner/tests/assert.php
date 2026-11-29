@@ -1074,8 +1074,14 @@ foreach ( [ '7.4' => [], '8.0' => $nt80, '8.3' => array_merge( [ 'other:::contai
 $parse = 'CompatScanner.Syntax.ParseError';
 $names = 'PHPCompatibility.Namespaces.ReservedNames.';
 $pf    = [
-	'8.2' => [ "acme/always/bootstrap85.php:$parse", "acme/random/Engine.php:{$names}randomFound" ],
-	'8.4' => [ "acme/always/bootstrap85.php:$parse", "acme/from84/bootstrap85.php:$parse", "acme/pdo/Mysql.php:{$names}pdoFound", "acme/random/Engine.php:{$names}randomFound" ],
+	'8.2' => [ "acme/always/bootstrap85.php:$parse", "acme/quoted/bootstrap85.php:$parse", "acme/random/Engine.php:{$names}randomFound" ],
+	'8.4' => [
+		"acme/always/bootstrap85.php:$parse",
+		"acme/from84/bootstrap85.php:$parse",
+		"acme/pdo/Mysql.php:{$names}pdoFound",
+		"acme/quoted/bootstrap85.php:$parse",
+		"acme/random/Engine.php:{$names}randomFound",
+	],
 	'8.5' => [ "acme/random/Engine.php:{$names}randomFound" ],
 ];
 foreach ( $pf as $v => $want ) {
@@ -1090,7 +1096,7 @@ foreach ( $pf as $v => $want ) {
 }
 // Above the scanner's PHP, 8.5 syntax can't be parsed: the known "can't confirm".
 $pf85 = array_column( report( 'polyfill-8.5' )['not_checked'] ?? [], 'file' );
-eq( $pf85, [ 'acme/always/bootstrap85.php', 'acme/from84/bootstrap85.php', 'symfony/polyfill-uuid/bootstrap85.php' ], 'polyfill-8.5: bootstrap85.php is unparseable above the scanner\'s PHP' );
+eq( $pf85, [ 'acme/always/bootstrap85.php', 'acme/from84/bootstrap85.php', 'acme/quoted/bootstrap85.php', 'acme/quotedgate/bootstrap85.php', 'symfony/polyfill-uuid/bootstrap85.php' ], 'polyfill-8.5: bootstrap85.php is unparseable above the scanner\'s PHP' );
 
 eq( [ counts( 'shorttag' ), finding_files( report( 'shorttag' ) ) ], [ [ 'ok', true, 0, 2, 0 ], [] ], 'shorttag: with short tags off, `<?` blocks are text' );
 eq( [ counts( 'shorttag-on' ), finding_files( report( 'shorttag-on' ) ) ], [ [ 'ok', false, 2, 3, 0 ], [ 'directory:views::short.tpl', 'other:::short.php' ] ], 'shorttag-on: with short tags on, `<?` blocks are code, in any file; an XML file isn\'t' );
