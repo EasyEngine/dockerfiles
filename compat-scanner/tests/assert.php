@@ -1030,6 +1030,22 @@ $l74 = report( 'lint-74' );
 $l74sources = array_column( comp_of( $l74, 'plugin', 'p' )['findings'] ?? [], 'source' );
 eq( [ in_array( 'CompatScanner.Syntax.ParseError', $l74sources, true ), array_column( $l74['not_checked'] ?? [], 'file' ) ], [ false, [ 'views/broken.tpl' ] ], 'lint-74: targets before 8.0 aren\'t linted (broken.tpl is PHPCS\'s own unparseable)' );
 
+// Files not named as code, and templates under any name PHP apps include, can't prove a break; nor names 8.0 still takes.
+$ln_tags = [ nc( 'directory', 'vendor', null, 'phpunit/templates/method.tpl', 'php_tag' ), nc( 'directory', 'vendor', null, 'x/stubs/class.stub', 'php_tag' ) ];
+foreach ( [ 'php3', 'php4', 'php6', 'php8', 'phps', 'pht', 'thtml', 'view', 'xhtml' ] as $e ) {
+	$ln_tags[] = nc( 'directory', 'views', null, "header.$e", 'php_tag' );
+}
+$ln_reserved = [ 'other:::nv.php', 'other:::nw.php', 'other:::ro.php' ];
+foreach ( [ 'lintnames' => $ln_reserved, 'lintnames-80' => [] ] as $name => $reserved ) {
+	$r   = report( $name );
+	$got = [ finding_files( $r ), array_values( array_filter( $r['not_checked'] ?? [], static function ( $e ) { return 'php_tag' === $e['reason']; } ) ) ];
+	eq( $got, [ array_merge( [ 'other:::broken.php' ], $reserved, [ 'other:::tw.php' ] ), $ln_tags ], "$name: lint failures of non-code names are php_tag" );
+}
+$ln80 = array_column( array_filter( report( 'lintnames-80' )['not_checked'] ?? [], static function ( $e ) { return 'unparseable' === $e['reason']; } ), 'file' );
+eq( $ln80, [ 'nv.php', 'nw.php', 'ro.php' ], 'lintnames-80: names PHP 8.0 takes but 8.4 reserves can\'t be confirmed' );
+$tw = comp_of( report( 'lintnames' ), 'other', '' )['findings'] ?? [];
+eq( end( $tw )['message'] ?? null, 'Fatal error: Cannot redeclare function p_tw() (previously declared in /var/www/htdocs/tw.php:2)', 'lintnames: the lint message keeps the earlier declaration\'s place' );
+
 eq( counts( 'burst' ), [ 'ok', false, 2, 402, 0 ], 'burst: a lint per file, one after another, stays within a pids limit of 8' );
 tool_error( 'slowlint', 'timed out after 2 s at htdocs/big.tpl', 1 );
 

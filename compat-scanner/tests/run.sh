@@ -442,6 +442,10 @@ scan lint "$WORK/lint" wp /var/www/htdocs 8.4 600
 scan lint-85 "$WORK/lint" wp /var/www/htdocs 8.5 600
 scan lint-74 "$WORK/lint" wp /var/www/htdocs 7.4 600
 
+lintnames_fixture "$WORK/lintnames"
+scan lintnames "$WORK/lintnames" php /var/www/htdocs 8.4 600
+scan lintnames-80 "$WORK/lintnames" php /var/www/htdocs 8.0 600
+
 # Quick runs one after another (a lint per file) stay within a small pids limit; a lint the deadline ends is a timeout.
 burst_fixture "$WORK/burst"
 scan burst "$WORK/burst" php /var/www/htdocs 8.4 600 --pids-limit 8

@@ -1327,3 +1327,23 @@ sparse_fixture() {
 	fi
 	chmod -R a+rX "$1"
 }
+
+# lintnames_fixture <app-dir>: a php site with files the lint fails: templates and stubs that start with `<?php` but
+# aren't named as code, templates with text before their tag under the names PHP apps include, names PHP reserved after
+# 8.0, a function declared twice, and a broken code file.
+lintnames_fixture() {
+	local h="$1/htdocs" e
+	php_file "$h/vendor/x/stubs/class.stub" 'namespace {{ namespace }};
+class {{ class }} {}'
+	php_file "$h/vendor/phpunit/templates/method.tpl" 'function {methodName}() {}'
+	for e in thtml pht phps php3 php4 php6 php8 view xhtml; do
+		mkdir -p "$h/views" && printf '<html>\n<?php\n#[ old style comment\n$x = 1;\n?>\n' > "$h/views/header.$e"
+	done
+	php_file "$h/ro.php" 'class Readonly {}'
+	php_file "$h/nv.php" 'class Never {}'
+	php_file "$h/nw.php" '$x = new Readonly();'
+	php_file "$h/tw.php" 'function p_tw() {}
+function p_tw() {}'
+	printf '<?php\n#[Production]\ndefine( "A", 1 );\n' > "$h/broken.php"
+	chmod -R a+rX "$1"
+}

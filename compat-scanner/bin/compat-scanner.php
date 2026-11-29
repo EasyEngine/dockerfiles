@@ -61,9 +61,10 @@ const PHAR_REGEX      = '/\\.phar(?:\\.(?:tar|zip))?(?:\\.(?:gz|bz2))?\\z/i';
 const BACKUP_EXTENSIONS = [ 'bak', 'orig', 'old', 'save', 'swp', 'log', 'sql', 'dist' ];
 // The www-data home in /var/www: searched by name only, like uploads/.
 const HOME_DIRS = [ '.wp-cli', '.composer', '.cache', '.config', '.local', '.npm', '.ssh' ];
-// Template names PHP apps include (Smarty-style .tpl and .tmpl, plain .html and .htm, CakePHP's .ctp): with text before
-// their PHP tag they are still linted, unlike a script or shell history quoting `<?php`.
-const TEMPLATE_EXTENSIONS = [ 'tpl', 'tmpl', 'html', 'htm', 'ctp' ];
+// Template names PHP apps include (.php5 and .php7 are code names): with text before the tag they are still linted, unlike a script.
+const TEMPLATE_EXTENSIONS = [ 'tpl', 'tmpl', 'html', 'htm', 'xhtml', 'thtml', 'ctp', 'view', 'pht', 'phps', 'php3', 'php4', 'php6', 'php8' ];
+// PHP 8.4's lint rejects names PHP 8.0 still takes (`class Readonly`, `new Readonly()`, `class Never`).
+const RESERVED_AFTER_80 = '/"(?:readonly|never)"|expecting "class"/i';
 // Never PHP templates, so not sniffed: docs, scripts and styles quote `<?php` (and one such file hangs a sniff).
 const NO_SNIFF_EXTENSIONS = [ 'md', 'markdown', 'txt', 'rst', 'js', 'mjs', 'cjs', 'jsx', 'ts', 'tsx', 'map', 'json', 'css', 'scss', 'sass', 'less', 'svg', 'xml', 'yml', 'yaml', 'lock', 'csv', 'po', 'pot', 'mo', 'png', 'jpg', 'jpeg', 'gif', 'webp', 'avif', 'ico', 'bmp', 'tif', 'tiff', 'woff', 'woff2', 'ttf', 'otf', 'eot', 'pdf', 'zip', 'gz', 'tgz', 'bz2', 'xz' ];
 // Estimate time kept for calibration (two PHPCS runs, ~5 s on one CPU); at most a quarter of the deadline.
@@ -1620,8 +1621,8 @@ final class Scanner {
 			// file whose real name has no --extensions match: such files go through STDIN.
 			$batch[ $k ]['stdin'] = odd_path( $real ) || ! $this->phpcsTakes( $real );
 			// Every file's run has a time cap; a sniffed file (not code by name) gets a shorter one.
-			$code               = $this->isPhpName( basename( $f['path'] ) ) || $this->isPhpName( $real );
-			$batch[ $k ]['cap'] = (float) ( $code ? $this->cfg['file_timeout'] : $this->cfg['sniffed_timeout'] );
+			$batch[ $k ]['code'] = $this->isPhpName( basename( $f['path'] ) ) || $this->isPhpName( $real );
+			$batch[ $k ]['cap']  = (float) ( $batch[ $k ]['code'] ? $this->cfg['file_timeout'] : $this->cfg['sniffed_timeout'] );
 			// Searched only on a site holding a phar, up to the first hit; not in a file refused by size.
 			$search = $this->pharCount > 0 && null === $this->pharNamedBy && ! ( $batch[ $k ]['stdin'] && $st['size'] > STDIN_MAX );
 			if ( $search && $this->namesPhar( $f['path'], $real ) ) {
@@ -2285,9 +2286,8 @@ final class Scanner {
 	}
 
 	/**
-	 * `php -l` over a batch, then each file on its own when it fails: PHPCompatibility misses some parse errors (`#[`
-	 * before PHP 8, an unclosed final comment). Not for targets before 8.0, whose syntax PHP 8.4 rejects, nor for files
-	 * with text before their tag but no template name (a script or shell history quoting `<?php`).
+	 * `php -l` over a batch, then each failing file alone: PHPCompatibility misses some parse errors (`#[` before PHP 8, an unclosed comment).
+	 * Not for targets before 8.0 (PHP 8.4 rejects their syntax), nor for files with text before the tag and no template name.
 	 *
 	 * @return array<int,array{0:int,1:string}|string> By batch key, the files that fail: [ line, message ] or a not_checked reason.
 	 */
@@ -2313,8 +2313,8 @@ final class Scanner {
 			}
 			if ( 0 !== $res['rc'] ) {
 				$result = $this->lintResult( $res, $real );
-				// Text before the tag: the file may never run as PHP, so its failure can't prove a break.
-				$failed[ $k ] = $batch[ $k ]['mixed'] && is_array( $result ) ? 'php_tag' : $result;
+				// Not named as code (a `.stub`, a template): the file may never run as PHP, so its failure can't prove a break.
+				$failed[ $k ] = ! $batch[ $k ]['code'] && is_array( $result ) ? 'php_tag' : $result;
 			}
 		}
 		return $failed;
@@ -2325,8 +2325,7 @@ final class Scanner {
 		$args = [ '-d', 'memory_limit=' . $this->cfg['retry_memory'], '-d', 'display_errors=stderr', '-d', 'log_errors=0' ];
 		// Fatal errors only: a deprecation PHP prints while compiling would come before the one line lintResult() reads.
 		$args = array_merge( $args, [ '-d', 'error_reporting=' . ( E_ERROR | E_PARSE | E_CORE_ERROR | E_COMPILE_ERROR ) ] );
-		// Functions PHP added after the target don't exist there: disabled, declaring one is no error, and the lint goes on
-		// to whatever comes after it.
+		// Functions PHP added after the target don't exist there: disabled, declaring one is no error, and the lint goes on.
 		$later = array_filter(
 			native_since(),
 			function ( $since ) {
@@ -2342,10 +2341,7 @@ final class Scanner {
 		return $res;
 	}
 
-	/**
-	 * @return array{0:int,1:string}|string The finding, or `unparseable` for a target newer than this PHP, which can't parse
-	 *                                      its syntax.
-	 */
+	/** @return array{0:int,1:string}|string The finding, or `unparseable` where this PHP's verdict isn't the target's. */
 	private function lintResult( array $res, string $real ) {
 		if ( $res['capped'] ) {
 			return 'timeout';
@@ -2356,10 +2352,12 @@ final class Scanner {
 		if ( 255 !== $res['rc'] ) {
 			return 'error';
 		}
-		$text = trim( str_replace( ' in ' . $real, '', $res['stderr'] ) );
+		// The path PHP appends to the message, not the one inside `(previously declared in <path>:2)`.
+		$text = (string) preg_replace( '/ in ' . preg_quote( $real, '/' ) . '(?=(?: on line \d+)?$)/', '', trim( $res['stderr'] ) );
 		// A redeclared function parsed, so it is a finding on any target.
 		$redeclare = (bool) preg_match( '/^Fatal error: Cannot redeclare (?:function )?\w+\(\)/', $text );
-		if ( ! $redeclare && version_compare( $this->cfg['version'], PHP_MAJOR_VERSION . '.' . PHP_MINOR_VERSION, '>' ) ) {
+		$newer     = ! $redeclare && version_compare( $this->cfg['version'], PHP_MAJOR_VERSION . '.' . PHP_MINOR_VERSION, '>' );
+		if ( $newer || ( '8.0' === $this->cfg['version'] && preg_match( RESERVED_AFTER_80, $text ) ) ) {
 			return 'unparseable';
 		}
 		preg_match( '/^(.*?)(?: on line (\d+))?$/s', $text, $m );
