@@ -1077,6 +1077,7 @@ $parse  = 'CompatScanner.Syntax.ParseError';
 $names  = 'PHPCompatibility.Namespaces.ReservedNames.';
 $always = [
 	"acme/always/bootstrap85.php:$parse",
+	"acme/autoloaded/bootstrap85.php:$parse",
 	"acme/bigsib/bootstrap85.php:$parse",
 	"acme/gatetxt/broken.php:$parse",
 	"acme/quoted/bootstrap85.php:$parse",
@@ -1088,6 +1089,7 @@ $pf     = [
 	// A gate 8.4.1 passes loads it on 8.4; a sibling too big or unreadable to check may load it too.
 	'8.2' => [
 		"acme/always/bootstrap85.php:$parse",
+		"acme/autoloaded/bootstrap85.php:$parse",
 		"acme/bigsib/bootstrap85.php:$parse",
 		"acme/gatetxt/broken.php:$parse",
 		"acme/quoted/bootstrap85.php:$parse",
@@ -1096,6 +1098,7 @@ $pf     = [
 	],
 	'8.4' => [
 		"acme/always/bootstrap85.php:$parse",
+		"acme/autoloaded/bootstrap85.php:$parse",
 		"acme/bigsib/bootstrap85.php:$parse",
 		"acme/from84/bootstrap85.php:$parse",
 		"acme/gate841/bootstrap85.php:$parse",

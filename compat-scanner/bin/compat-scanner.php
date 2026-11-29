@@ -169,6 +169,8 @@ final class Scanner {
 	private $short = false;
 	/** @var array<string,bool> The classes and interfaces the scanned files declare where that runs on the target, keyed as the PHPCS report names them. */
 	private $declared = [];
+	/** @var array<string,array> autoloadList() of each vendor dir met, by path. */
+	private $autoloadFiles = [];
 	/** @var array<string,array> loadsIn() of each directory read, by path. */
 	private $loads = [];
 	/** @var string What sniff() matches in a file's first SNIFF_BYTES, as one regex (no NUL anywhere, then an open tag), for the manifest. */
@@ -1335,16 +1337,49 @@ final class Scanner {
 		return preg_match( '#/vendor/[^/]+/[^/]+/(?:[^/]+/)*(?:stubs|templates)/(?:[^/]+/)*[^/]+\.(?:stub|tpl)\z#i', $path ) && $this->inPackage( $path );
 	}
 
-	/** Whether the path lies in vendor/<org>/<package>/ of a Composer vendor dir (one holding composer/installed.json or autoload.php). */
+	/** Whether the path lies in vendor/<org>/<package>/ of a Composer vendor dir. */
 	private function inPackage( string $path ): bool {
+		return [] !== $this->vendorDirs( $path );
+	}
+
+	/** @return string[] The Composer vendor dirs (holding composer/installed.json or autoload.php) whose vendor/<org>/<package>/ the path lies in. */
+	private function vendorDirs( string $path ): array {
 		preg_match_all( '#/vendor/[^/]+/[^/]+/#', $path, $m, PREG_OFFSET_CAPTURE );
+		$dirs = [];
 		foreach ( $m[0] as list( , $at ) ) {
 			$vendor = substr( $path, 0, $at ) . '/vendor';
 			if ( is_file( $vendor . '/composer/installed.json' ) || is_file( $vendor . '/autoload.php' ) ) {
+				$dirs[] = $vendor;
+			}
+		}
+		return $dirs;
+	}
+
+	/** Whether a Composer autoload_files.php names the file, so the autoloader loads it on every version. */
+	private function autoloaded( string $path ): bool {
+		foreach ( $this->vendorDirs( $path ) as $vendor ) {
+			if ( ! array_key_exists( $vendor, $this->autoloadFiles ) ) {
+				$this->autoloadFiles[ $vendor ] = $this->autoloadList( $vendor . '/composer/autoload_files.php' );
+			}
+			if ( isset( $this->autoloadFiles[ $vendor ][ substr( $path, strlen( $vendor ) ) ] ) ) {
 				return true;
 			}
 		}
 		return false;
+	}
+
+	/**
+	 * @return array<string,true> The strings of an autoload_files.php (`'/org/package/file.php'` after `$vendorDir .`); none for
+	 * an unreadable one, which the walk already reports as unreadable.
+	 */
+	private function autoloadList( string $list ): array {
+		$names = [];
+		foreach ( code_tokens( $list ) ?? [] as list( $id, $text ) ) {
+			if ( T_CONSTANT_ENCAPSED_STRING === $id ) {
+				$names[ substr( $text, 1, -1 ) ] = true;
+			}
+		}
+		return $names;
 	}
 
 	/** `.phar` and the archive forms PHP's phar extension also opens (`.phar.tar`, `.phar.tar.gz`, `.phar.zip`, ...). */
@@ -2480,8 +2515,8 @@ final class Scanner {
 	 * Whether its Composer package loads a file only above the target, as Symfony's polyfills load bootstrap85.php or Resources/Deprecated.php: every string naming it in the code files of its directory and their direct subdirectories is a gated load (gatedLoad()), and there is one.
 	 */
 	private function loadedOnlyAbove( string $real, string $path ): bool {
-		// App code may load it from anywhere; a package is loaded through its own files.
-		if ( ! $this->inPackage( $path ) ) {
+		// App code may load it from anywhere; a package is loaded through its own files, unless the autoloader loads it.
+		if ( ! $this->inPackage( $path ) || $this->autoloaded( $path ) ) {
 			return false;
 		}
 		$dir = dirname( $real );

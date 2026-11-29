@@ -1397,6 +1397,16 @@ if ( \\PHP_VERSION_ID >= 80500 ) {
 	done
 	{ printf '<?php\n'; head -c 1100000 /dev/zero | tr '\0' ' '; printf "\nrequire __DIR__ . '/bootstrap85.php';\n"; } > "$v/acme/bigsib/load.php"
 	php_file "$v/acme/unreadsib/load.php" "require __DIR__ . '/bootstrap85.php';"
+	# A gated file Composer's autoloader also loads, as its files list names it.
+	mkdir -p "$v/acme/autoloaded" && cp "$HERE/symfony-polyfill/polyfill-uuid/bootstrap85.php" "$v/acme/autoloaded/"
+	php_file "$v/acme/autoloaded/bootstrap.php" "if ( \\PHP_VERSION_ID >= 80500 ) {
+	require __DIR__ . '/bootstrap85.php';
+}"
+	php_file "$v/composer/autoload_files.php" "\$vendorDir = dirname(__DIR__);
+return array(
+    'a1' => \$vendorDir . '/acme/autoloaded/bootstrap.php',
+    'a2' => \$vendorDir . '/acme/autoloaded/bootstrap85.php',
+);"
 	# A gate naming a file that isn't code.
 	php_file "$v/acme/gatetxt/bootstrap.php" "if ( \\PHP_VERSION_ID >= 80500 ) {
 	require __DIR__ . '/notes.txt';
