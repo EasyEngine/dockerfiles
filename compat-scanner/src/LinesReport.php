@@ -25,6 +25,7 @@ class LinesReport implements Report {
 	public function generateFileReport( array $report, File $phpcsFile, bool $showSources = false, int $width = 80 ) {
 		$count       = 0;
 		$unparseable = 0;
+		$inert       = false;
 		foreach ( $report['messages'] as $columns ) {
 			foreach ( $columns as $list ) {
 				foreach ( $list as $message ) {
@@ -32,8 +33,14 @@ class LinesReport implements Report {
 					if ( 0 === strpos( $message['source'], 'Internal.Tokenizer.Exception' ) || 0 === strpos( $message['source'], 'Internal.Exception' ) ) {
 						$unparseable = 1;
 					}
+					$inert = $inert || 0 === strpos( $message['source'], 'CompatScanner.Files.Inert.' );
 				}
 			}
+		}
+		// A file that runs nothing on the target (CompatScanner.Files.Inert) breaks nothing there.
+		if ( $inert && ! $unparseable ) {
+			$count              = 0;
+			$report['messages'] = [];
 		}
 
 		echo json_encode( [ 'f' => base64_encode( $report['filename'] ), 'n' => $count, 'u' => $unparseable ] ), "\n";

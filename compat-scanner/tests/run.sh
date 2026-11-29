@@ -459,6 +459,10 @@ docker run --rm --network none --mount "type=bind,src=$HERE/guards.php,dst=/t/gu
 nativetables_fixture "$WORK/nativetables"
 for v in 7.4 8.0 8.3; do scan "nativetables-$v" "$WORK/nativetables" php /var/www/htdocs "$v" 600; done
 
+# symfony/polyfill files PHP never loads or runs on the target, and look-alikes it would.
+polyfill_fixture "$WORK/polyfill"
+for v in 8.2 8.4 8.5; do scan "polyfill-$v" "$WORK/polyfill" php /var/www/htdocs "$v" 600; done
+
 # short_open_tag as EE reads it from the site (default off, as in EE's images).
 shorttag_fixture "$WORK/shorttag"
 scan shorttag "$WORK/shorttag" php /var/www/htdocs 8.4 600

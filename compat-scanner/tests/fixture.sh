@@ -1374,3 +1374,24 @@ nativetables_fixture() {
 	php_file "$h/attribute.php" 'class Attribute { public $name; }'
 	chmod -R a+rX "$1"
 }
+
+# polyfill_fixture <app-dir>: a php site vendoring real symfony/polyfill files (tests/symfony-polyfill, MIT): stubs that
+# declare only below a PHP version, and polyfill-uuid's bootstrap85.php, which only PHP 8.5 loads; and look-alikes PHP
+# would load: a reserved namespace declaring a native name, a stub gated a version too late, that bootstrap85.php
+# required unconditionally or from 8.4.
+polyfill_fixture() {
+	local v="$1/htdocs/vendor" d
+	mkdir -p "$v/symfony" && cp -R "$HERE/symfony-polyfill/." "$v/symfony/"
+	php_file "$v/acme/random/Engine.php" 'namespace Random;
+class Engine {}'
+	php_file "$v/acme/pdo/Mysql.php" 'namespace Pdo;
+if ( \PHP_VERSION_ID < 80500 ) {
+	class Mysql {}
+}'
+	for d in always from84; do mkdir -p "$v/acme/$d" && cp "$HERE/symfony-polyfill/polyfill-uuid/bootstrap85.php" "$v/acme/$d/"; done
+	php_file "$v/acme/always/bootstrap.php" "require __DIR__ . '/bootstrap85.php';"
+	php_file "$v/acme/from84/bootstrap.php" "if ( \\PHP_VERSION_ID >= 80400 ) {
+	require __DIR__ . '/bootstrap85.php';
+}"
+	chmod -R a+rX "$1"
+}

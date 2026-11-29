@@ -1000,15 +1000,17 @@ $sniff    = 'CompatScanner.Functions.NativeDeclared.Found';
 $always   = [ "poly.php:$lint", "polytwice.php:$lint", "strlen.php:$lint", "twice.php:$lint" ];
 $csniff   = 'CompatScanner.Classes.NativeDeclared.Found';
 $class83  = [ "override.php:$csniff", "stublate.php:$csniff", "unitenum.php:$csniff" ];
-$class85  = array_merge( $class83, [ "nodiscard.php:$csniff" ] );
+// A file whose only code is a block the target skips runs nothing there: stublate.php from 8.4, verhigh.php at 8.6.
+$class84  = [ "override.php:$csniff", "unitenum.php:$csniff" ];
+$class85  = array_merge( $class84, [ "nodiscard.php:$csniff" ] );
 $no_guard = [ "defined.php:$sniff", "iftrue.php:$sniff", "nested.php:$sniff", "nsbrace.php:$sniff", "other.php:$sniff", "try.php:$sniff" ];
 // A top-level function is bound when PHP compiles the file, so an early return on the version comes too late.
 $no_guard = array_merge( $no_guard, [ "earlyver.php:$sniff", "verhigh.php:$sniff" ] );
 $by_ver   = [
 	'8.3' => array_merge( $always, $class83 ),
-	'8.4' => array_merge( [ "find.php:$lint", "legacy.php:$lint" ], $always, $class83 ),
+	'8.4' => array_merge( [ "find.php:$lint", "legacy.php:$lint" ], $always, $class84 ),
 	'8.5' => array_merge( [ "find.php:$lint", "first.php:$sniff", "legacy.php:$lint" ], $always, $no_guard, $class85 ),
-	'8.6' => array_merge( [ "clamp.php:$sniff", "find.php:$lint", "first.php:$sniff", "legacy.php:$lint" ], $always, $no_guard, $class85 ),
+	'8.6' => array_merge( [ "clamp.php:$sniff", "find.php:$lint", "first.php:$sniff", "legacy.php:$lint" ], $always, array_diff( $no_guard, [ "verhigh.php:$sniff" ] ), $class85 ),
 ];
 foreach ( $by_ver as $v => $want ) {
 	sort( $want );
@@ -1067,6 +1069,28 @@ $nt80 = [ 'other:::contains.php', 'other:::starts.php', 'other:::stringable.php'
 foreach ( [ '7.4' => [], '8.0' => $nt80, '8.3' => array_merge( [ 'other:::contains.php', 'other:::dateerror.php' ], array_slice( $nt80, 1 ) ) ] as $v => $want ) {
 	eq( finding_files( report( "nativetables-$v" ) ), $want, "nativetables-$v: names native in the target, declared unguarded" );
 }
+
+// symfony/polyfill's stubs and bootstrap85.php, which PHP never runs or loads on the target, give no error there; look-alikes do.
+$parse = 'CompatScanner.Syntax.ParseError';
+$names = 'PHPCompatibility.Namespaces.ReservedNames.';
+$pf    = [
+	'8.2' => [ "acme/always/bootstrap85.php:$parse", "acme/random/Engine.php:{$names}randomFound" ],
+	'8.4' => [ "acme/always/bootstrap85.php:$parse", "acme/from84/bootstrap85.php:$parse", "acme/pdo/Mysql.php:{$names}pdoFound", "acme/random/Engine.php:{$names}randomFound" ],
+	'8.5' => [ "acme/random/Engine.php:{$names}randomFound" ],
+];
+foreach ( $pf as $v => $want ) {
+	$got = [];
+	foreach ( comp_of( report( "polyfill-$v" ), 'directory', 'vendor' )['findings'] ?? [] as $f ) {
+		if ( 'ERROR' === $f['type'] ) {
+			$got[] = $f['file'] . ':' . $f['source'];
+		}
+	}
+	sort( $got );
+	eq( $got, $want, "polyfill-$v: errors only where PHP would load or run the file" );
+}
+// Above the scanner's PHP, 8.5 syntax can't be parsed: the known "can't confirm".
+$pf85 = array_column( report( 'polyfill-8.5' )['not_checked'] ?? [], 'file' );
+eq( $pf85, [ 'acme/always/bootstrap85.php', 'acme/from84/bootstrap85.php', 'symfony/polyfill-uuid/bootstrap85.php' ], 'polyfill-8.5: bootstrap85.php is unparseable above the scanner\'s PHP' );
 
 eq( [ counts( 'shorttag' ), finding_files( report( 'shorttag' ) ) ], [ [ 'ok', true, 0, 2, 0 ], [] ], 'shorttag: with short tags off, `<?` blocks are text' );
 eq( finding_files( report( 'shorttag-on' ) ), [ 'directory:views::short.tpl', 'other:::short.php' ], 'shorttag-on: with short tags on, `<?` blocks are code, in any file' );

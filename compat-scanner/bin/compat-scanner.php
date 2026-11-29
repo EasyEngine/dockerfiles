@@ -2322,11 +2322,37 @@ final class Scanner {
 			}
 			if ( 0 !== $res['rc'] ) {
 				$result = $this->lintResult( $res, $real );
+				if ( is_array( $result ) && $this->loadedOnlyAbove( $real ) ) {
+					continue; // PHP never parses it on the target, so PHPCS checks it as usual.
+				}
 				// Not named as code (a `.stub`, a template): the file may never run as PHP, so its failure can't prove a break.
 				$failed[ $k ] = ! $batch[ $k ]['code'] && is_array( $result ) ? 'php_tag' : $result;
 			}
 		}
 		return $failed;
+	}
+
+	/**
+	 * Whether the files beside it load a file only above the target: every string naming it there is in a
+	 * `if ( \PHP_VERSION_ID >= N ) { require __DIR__ . '/name'; }` with N above the target, as Symfony's polyfills load bootstrap85.php.
+	 */
+	private function loadedOnlyAbove( string $real ): bool {
+		list( $major, $minor ) = explode( '.', $this->cfg['version'] );
+		$target = $major * 10000 + $minor * 100;
+		$name   = preg_quote( basename( $real ), '/' );
+		$load   = '(?:return )?(?:require|include)(?:_once)? __DIR__ \. ([\'"])\/' . $name . '\2 ; \}';
+		$gated  = 0;
+		foreach ( (array) $this->readDir( dirname( $real ) ) as $sibling ) {
+			$code = $this->isPhpName( $sibling ) ? code_words( dirname( $real ) . '/' . $sibling ) : '';
+			$all  = preg_match_all( '/[\'"][^\'"]*\b' . $name . '[\'"]/', $code );
+			preg_match_all( '/\bif \( \\\\?PHP_VERSION_ID >= ([1-9][0-9]*) \) \{ ' . $load . '/', $code, $m );
+			$above = count( array_filter( $m[1], static function ( $n ) use ( $target ) { return (int) $n > $target; } ) );
+			if ( $above !== $all ) {
+				return false;
+			}
+			$gated += $above;
+		}
+		return $gated > 0;
 	}
 
 	private function lintRun( array $paths, float $cap ): array {
@@ -2899,6 +2925,26 @@ function native_since(): array {
 	static $since = null;
 	$since = $since ?? require TOOL_DIR . '/src/native-functions.php';
 	return $since;
+}
+
+/** A code file's tokens, without whitespace and comments, joined by single spaces; '' when it can't be read or is over 1 MiB. */
+function code_words( string $path ): string {
+	$fh = open_regular( $path );
+	if ( null === $fh ) {
+		return '';
+	}
+	$code = (string) fread( $fh, 1048577 );
+	fclose( $fh );
+	if ( strlen( $code ) > 1048576 ) {
+		return '';
+	}
+	$words = [];
+	foreach ( token_get_all( $code ) as $token ) {
+		if ( ! is_array( $token ) || ! in_array( $token[0], [ T_WHITESPACE, T_COMMENT, T_DOC_COMMENT ], true ) ) {
+			$words[] = is_array( $token ) ? $token[1] : $token;
+		}
+	}
+	return implode( ' ', $words );
 }
 
 /** major.minor of a WordPress version, as EE's support table names branches. */
