@@ -52,9 +52,9 @@ const STDIN_MAX       = 16777216;
 const DATA_MAX        = 8388608;
 // Bit of a file list entry's length field: the file has a PHP tag after other text, so its findings can't be trusted.
 const MIXED_FLAG      = 0x80000000;
-// A PHP open tag; with short_open_tag on (COMPAT_SHORT_OPEN_TAG=1), `<?` alone is one.
+// A PHP open tag; with short tags on, `<?` alone is one, not `<?xml`: PHP including an XML file fails on the current PHP already.
 const OPEN_TAG        = '<\\?(?:php(?:\\s|\\z)|=)';
-const OPEN_TAG_SHORT  = '<\\?';
+const OPEN_TAG_SHORT  = '<\\?(?!xml)';
 // A release dir's name (a number, a timestamp or a commit hash), which a shared/ or current/ dir never has.
 const RELEASE_NAME    = '/^(?:\\d[\\d._-]*|[0-9a-f]{7,64})\\z/i';
 const PHAR_REGEX      = '/\\.phar(?:\\.(?:tar|zip))?(?:\\.(?:gz|bz2))?\\z/i';

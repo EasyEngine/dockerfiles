@@ -1093,7 +1093,7 @@ $pf85 = array_column( report( 'polyfill-8.5' )['not_checked'] ?? [], 'file' );
 eq( $pf85, [ 'acme/always/bootstrap85.php', 'acme/from84/bootstrap85.php', 'symfony/polyfill-uuid/bootstrap85.php' ], 'polyfill-8.5: bootstrap85.php is unparseable above the scanner\'s PHP' );
 
 eq( [ counts( 'shorttag' ), finding_files( report( 'shorttag' ) ) ], [ [ 'ok', true, 0, 2, 0 ], [] ], 'shorttag: with short tags off, `<?` blocks are text' );
-eq( finding_files( report( 'shorttag-on' ) ), [ 'directory:views::short.tpl', 'other:::short.php' ], 'shorttag-on: with short tags on, `<?` blocks are code, in any file' );
+eq( [ counts( 'shorttag-on' ), finding_files( report( 'shorttag-on' ) ) ], [ [ 'ok', false, 2, 3, 0 ], [ 'directory:views::short.tpl', 'other:::short.php' ] ], 'shorttag-on: with short tags on, `<?` blocks are code, in any file; an XML file isn\'t' );
 
 eq( counts( 'burst' ), [ 'ok', false, 2, 402, 0 ], 'burst: a lint per file, one after another, stays within a pids limit of 8' );
 tool_error( 'slowlint', 'timed out after 2 s at htdocs/big.tpl', 1 );
