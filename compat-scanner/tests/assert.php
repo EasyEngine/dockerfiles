@@ -370,7 +370,7 @@ foreach ( [ 'est' => [ $full, 'full' ], 'est-php' => [ $php, 'php' ] ] as $name 
 	check( ( $in['calibration_bytes'] ?? 0 ) > 500000 && ( $in['bytes_per_second'] ?? 0 ) > 0 && ( $in['cpus'] ?? 0 ) == 1 && isset( $in['load_average_1m'], $in['batches'], $in['seconds_per_batch'], $in['low_factor'], $in['high_factor'] ), "$name: inputs" );
 }
 $lint80 = out( 'est-80' )['inputs']['lint_seconds'] ?? 0;
-eq( [ $lint80 > 0, out( 'est' )['inputs']['lint_seconds'] ?? null ], [ true, 0.0 ], 'est-80: below 8.3 each file\'s own lint run is counted; from 8.3 the lint is one run a batch' );
+eq( [ $lint80 > 0, (float) ( out( 'est' )['inputs']['lint_seconds'] ?? -1 ) ], [ true, 0.0 ], 'est-80: below 8.3 each file\'s own lint run is counted; from 8.3 the lint is one run a batch' );
 tool_error( 'est-timeout', 'timed out after 1 s', 1, false );
 tool_error( 'badver', 'bad arguments: version must look like 8.4', 2, false );
 eq( out( 'est-nocode' ), [ 'v' => 1, 'status' => 'no_code_found', 'estimate' => true, 'site' => 'fixture.test', 'target' => '8.4', 'safe_to_upgrade' => null ], 'est-nocode: no_code_found' );
