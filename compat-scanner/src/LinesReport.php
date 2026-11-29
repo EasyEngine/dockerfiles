@@ -54,7 +54,7 @@ class LinesReport implements Report {
 						$at  = $at ?? $this->positions( $phpcsFile );
 						$ptr = $at[ "$line:$column" ] ?? null;
 						// The message names a namespaced class in full; the source mangles its `\`.
-						if ( preg_match( '/\.New(Class|Interface)es\./', $message['source'], $kind ) ) {
+						if ( preg_match( '/\.New(Class|Interface)e?s\./', $message['source'], $kind ) ) {
 							if ( preg_match( '/^The built-in (?:class|interface) \\\\?(\S+) is /', $message['message'], $c ) ) {
 								$name = strtolower( $c[1] );
 							}

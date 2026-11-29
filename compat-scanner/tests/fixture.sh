@@ -1501,6 +1501,14 @@ if ( \PHP_VERSION_ID < 80200 ) {
 if ( \PHP_VERSION_ID < 80200 ) {
 	class BrokenRandomEngineError extends RandomError {}
 }'
+	php_file "$h/vendor/symfony/polyfill-php82/Resources/stubs/Random/CryptoSafeEngine.php" 'namespace Random;
+if ( \PHP_VERSION_ID < 80200 ) {
+	interface CryptoSafeEngine {}
+}'
+	php_file "$h/vendor/symfony/polyfill-php82/Resources/stubs/Random/Engine/Secure.php" 'namespace Random\Engine;
+if ( \PHP_VERSION_ID < 80200 ) {
+	final class Secure implements \Random\CryptoSafeEngine {}
+}'
 	php_file "$h/app/random.php" '$r = new \Random\Randomizer();'
 	php_file "$h/app/use.php" '$e = new DateRangeError();'
 	php_file "$h/app/fiber.php" '$f = new Fiber( function () {} );'
