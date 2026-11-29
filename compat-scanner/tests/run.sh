@@ -561,6 +561,10 @@ scan burst "$WORK/burst" php /var/www/htdocs 8.4 600 --pids-limit 8
 slowlint_fixture "$WORK/slowlint"
 scan slowlint "$WORK/slowlint" php /var/www/htdocs 8.4 2 -e COMPAT_FILE_TIMEOUT=1
 rm -f "$WORK/slowlint/htdocs/big.tpl"
+# Many directory links and nothing a .user.ini set: the scan doesn't spend its time on the links.
+dirlinks_fixture "$WORK/dirlinks"
+scan dirlinks "$WORK/dirlinks" php /var/www/htdocs 8.4 10
+rm -rf "$WORK/dirlinks"
 
 # WordPress in a mount outside /var/www, wp-config.php in its dir or the one above.
 for v in dir parent; do

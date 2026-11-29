@@ -1232,6 +1232,7 @@ eq( finding_files( report( 'shortini-locked' ) ), [], 'shortini-locked: a pool t
 
 eq( counts( 'burst' ), [ 'ok', false, 2, 402, 0 ], 'burst: a lint per file, one after another, stays within a pids limit of 8' );
 tool_error( 'slowlint', 'timed out after 2 s at htdocs/big.tpl', 1 );
+eq( counts( 'dirlinks' ), [ 'ok', true, 0, 1, 0 ], 'dirlinks: 12,000 directory links with no .user.ini setting to test finish within 10 s' );
 
 foreach ( [ 'wpextra-dir', 'wpextra-parent' ] as $name ) {
 	$cfg = comp_of( report( $name ), 'other', 'wp-config.php' )['findings'][0] ?? [];

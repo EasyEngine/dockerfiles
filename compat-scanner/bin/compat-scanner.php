@@ -407,6 +407,9 @@ final class Scanner {
 
 	/** An include_path into an old release is an unreadable entry, unless every name of its .user.ini lies above the doc root: PHP never reads it there. */
 	private function checkIncludePaths(): void {
+		if ( ! $this->incOld ) {
+			return;
+		}
 		$tops = $this->rootTops();
 		foreach ( $this->incOld as $key => list( $path, $real ) ) {
 			foreach ( $this->iniDirs[ $key ] as $dir ) {
@@ -1877,7 +1880,7 @@ final class Scanner {
 	 * site. An Off never counts: FPM skips the doc root's chain when SCRIPT_FILENAME spells the root differently.
 	 */
 	private function shortTags(): bool {
-		if ( $this->cfg['short_locked'] || $this->cfg['short_tags'] ) {
+		if ( $this->cfg['short_locked'] || $this->cfg['short_tags'] || ! $this->shortOn ) {
 			return $this->cfg['short_tags'];
 		}
 		$tops = $this->rootTops();
@@ -1893,7 +1896,7 @@ final class Scanner {
 
 	/**
 	 * The doc root as sent and by its real path, then the real targets of the links to directories below it, through
-	 * which PHP spells request paths too.
+	 * which PHP spells request paths too. Quadratic in those links, so callers skip it when they have nothing to test.
 	 */
 	private function rootTops(): array {
 		$root = is_string( $this->cfg['served'] ) && '' !== $this->cfg['served'] ? $this->cfg['served'] : $this->cfg['path'];

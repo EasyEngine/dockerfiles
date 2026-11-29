@@ -1242,6 +1242,15 @@ burst_fixture() {
 	chmod -R a+rX "$1"
 }
 
+# dirlinks_fixture <app-dir>: a php site with one file and 12,000 links to empty directories below its doc root, and no .user.ini.
+dirlinks_fixture() {
+	local h="$1/htdocs"
+	php_file "$h/index.php" "echo 1;"
+	mkdir -p "$h/l"
+	(cd "$h" && seq 12000 | sed 's#^#d/#' | xargs mkdir -p && seq 12000 | sed 's#^#../d/#' | xargs ln -s -t l)
+	chmod -R a+rX "$1"
+}
+
 # slowlint_fixture <app-dir>: a php site whose only code is a template-named file starting with `<?php`, so large that its own lint outlasts the scan's deadline.
 slowlint_fixture() {
 	mkdir -p "$1/htdocs"
