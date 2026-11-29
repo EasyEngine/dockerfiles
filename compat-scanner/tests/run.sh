@@ -341,6 +341,10 @@ scan slowcode "$WORK/slowcode" wp /var/www/htdocs 7.4 600 -e COMPAT_FILE_TIMEOUT
 scan bigstdin "$WORK/bigstdin" wp /var/www/htdocs 8.4 600
 estimate est-bigstdin "$WORK/bigstdin" wp /var/www/htdocs 8.4
 
+# A data-only candidate over 8 MiB isn't read to its end: it is listed as code.
+datacap_fixture "$WORK/datacap"
+estimate est-datacap "$WORK/datacap" wp /var/www/htdocs 8.4
+
 # Backup copies aren't read; production runs write no manifest.
 bak_fixture "$WORK/bak"
 scan bak "$WORK/bak" wp /var/www/htdocs 8.4 600
@@ -418,6 +422,12 @@ phar_fixture "$WORK/phar-named" named
 phar_fixture "$WORK/phar-upper" upper
 phar_fixture "$WORK/phar-split" split
 for f in info named upper split; do scan "phar-$f" "$WORK/phar-$f" wp /var/www/htdocs 8.4 600; done
+# The search for a phar reference in a huge file stops at the deadline.
+pharslow_fixture "$WORK/pharslow"
+start=$SECONDS
+scan pharslow "$WORK/pharslow" wp /var/www/htdocs 8.4 3
+echo $(( SECONDS - start )) > "$RES/pharslow.secs"
+rm -f "$WORK/pharslow/htdocs/wp-content/plugins/p/big.php"
 OLD_CALL=1 scan phar-oldcall "$WORK/phar-info" wp /var/www/htdocs 8.4 600
 
 # The syntax lint: PHP 8 parse errors PHPCompatibility misses; above the scanner's PHP, unparseable instead.

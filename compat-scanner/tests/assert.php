@@ -695,7 +695,8 @@ foreach ( [ 'cache' => 2506, 'cache50k' => 50006 ] as $name => $n ) {
 	eq( finding_files( report( $name ) ), [ 'other:::cache/object/tail.php' ], "$name: a data header followed by another open tag is scanned" );
 	check( ( $ca['duration_s'] ?? 999 ) < 120, "$name: done in " . ( $ca['duration_s'] ?? '?' ) . ' s' );
 }
-check( 1 === preg_match_all( '/\] batch 3 files rc=/', raw( 'cache.stderr' ) ), 'cache: one PHPCS batch, of p.php, the Docket Cache file and tail.php (data-only files, huge.php too, take no run)' );
+$what = 'cache: one PHPCS batch, of p.php, the Docket Cache file, tail.php and huge.php, too large to read as data (data-only files take no run)';
+check( 1 === preg_match_all( '/\] batch 4 files rc=/', raw( 'cache.stderr' ) ), $what );
 $e = out( 'est-cache' );
 eq( [ $e['php_files'] ?? null, $e['components'] ?? null ], [ 2506, 2 ], 'est-cache: counts equal the scan' );
 
@@ -795,6 +796,9 @@ eq( array_map( static function ( $f ) { return [ $f['file'], $f['line'] ]; }, co
 eq( $r['not_checked'] ?? null, [ nc( 'plugin', 'p', null, 'HUGE.PHP', 'memory' ) ], 'bigstdin: a STDIN file over 16 MiB isn\'t copied: memory' );
 $e = out( 'est-bigstdin' );
 eq( [ $e['php_files'] ?? null, $e['inputs']['stdin_files'] ?? null ], [ 3, 1 ], 'est-bigstdin: the file over the STDIN cap is no PHPCS run' );
+
+$e = out( 'est-datacap' );
+eq( [ $e['php_files'] ?? null, $e['inputs']['batches'] ?? null ], [ 1, 1 ], 'est-datacap: a data-only candidate over 8 MiB is listed as code' );
 
 // Every ok scan writes manifest.json; its checked/not_checked match the counts, and every code file of the tree, by the
 // manifest's own rules, is covered (tests/manifest-check.php ran against the scanned tree).
@@ -927,14 +931,16 @@ eq(
 	'require: outside the site, in core, a phar, not code, relative; from .user.ini files too, also in uploads/ (the scanned wordfence-waf.php and `none` give nothing)'
 );
 
-eq( counts( 'longline' ), [ 'ok', null, 0, 1, 3 ], 'longline: a line too long to read is no tool_error' );
+eq( counts( 'longline' ), [ 'ok', null, 0, 1, 4 ], 'longline: a line too long to read, or many long ones, is no tool_error' );
 $long_nc = [
 	nc( 'other', '', null, '/var/www/htdocs/.user.ini', 'unreadable' ),
 	nc( 'other', '', null, '/var/www/htdocs/edge/.user.ini', 'unreadable' ),
 	nc( 'directory', 'htdocs/blog', null, './', 'nested_wordpress' ),
+	nc( 'directory', 'htdocs/many', null, './', 'nested_wordpress' ),
 ];
 eq( report( 'longline' )['not_checked'] ?? null, $long_nc, 'longline: a .user.ini with such a line is an entry, also one ending at the buffer end' );
-eq( installs( 'longline' ), [ '/var/www/htdocs/blog ' ], 'longline: a version.php line too long to read is an unknown version' );
+$what = 'longline: a version.php line too long to read, or more than one version line, is an unknown version';
+eq( installs( 'longline' ), [ '/var/www/htdocs/blog ', '/var/www/htdocs/many ' ], $what );
 
 $styles = [ 'bom', 'cr', 'crlf', 'plain', 'section' ];
 $pre    = array_map( static function ( $d ) { return "/var/www/htdocs/$d/pre.txt"; }, $styles );
@@ -964,6 +970,9 @@ foreach ( [ 'phar-info' => null, 'phar-named' => 'boot.php', 'phar-upper' => 'bo
 	eq( [ $r['phars'] ?? null, field( $r, 'phar_named_by' ), $r['not_checked'] ?? null ], [ null === $by ? $phars : [], $named, $nc ], "$name: phars are information unless scanned code names one" );
 	eq( field( out( $name ), 'safe_to_upgrade' ), null === $by ? true : null, "$name: verdict" );
 }
+tool_error( 'pharslow', 'timed out after 3 s at htdocs/wp-content/plugins/p/big.php', 1 );
+$secs = trim( raw( 'pharslow.secs' ) );
+check( '' !== $secs && (int) $secs <= 30, "pharslow: the search for a phar reference stops at the deadline ($secs s)" );
 $r = report( 'phar-oldcall' );
 eq( [ array_key_exists( 'phars', $r ), array_column( $r['not_checked'] ?? [], 'reason' ) ], [ false, [ 'phar', 'phar' ] ], 'phar-oldcall: a v3.11.1 call keeps phar entries' );
 

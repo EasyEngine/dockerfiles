@@ -971,8 +971,8 @@ lint_fixture() {
 	chmod -R a+rX "$1"
 }
 
-# longline_fixture <app-dir>: a php site with a .user.ini and a version.php of one 64 MiB line, and a .user.ini whose
-# last line, with no line break, is exactly as long as the scanner's line buffer.
+# longline_fixture <app-dir>: a php site with a .user.ini and a version.php of one 64 MiB line, a .user.ini whose last
+# line, with no line break, is exactly as long as the scanner's line buffer, and a version.php of 48 long version lines.
 longline_fixture() {
 	local h="$1/htdocs"
 	php_file "$h/index.php" 'echo 1;'
@@ -981,6 +981,9 @@ longline_fixture() {
 	head -c 1048575 /dev/zero | tr '\0' ' ' > "$h/edge/.user.ini"
 	wp_core "$h/blog" 6.8.3
 	truncate -s 64M "$h/blog/wp-includes/version.php"
+	wp_core "$h/many" 6.8.3
+	line="\$wp_version = '$(head -c 1000000 /dev/zero | tr '\0' 1)';"
+	for _ in $(seq 48); do printf '%s\n' "$line"; done > "$h/many/wp-includes/version.php"
 	chmod -R a+rX "$1"
 }
 
@@ -1171,5 +1174,25 @@ inialias_fixture() {
 	mkdir -p "$h/alias" && printf 'notes\n' > "$h/alias/pre.txt"
 	printf 'auto_prepend_file = /var/www/htdocs/alias/pre.txt\n' > "$h/alias/.user.ini"
 	ln "$h/alias/.user.ini" "$h/alias/-.php"
+	chmod -R a+rX "$1"
+}
+
+# datacap_fixture <app-dir>: a `<?php exit; ?>` data file over 8 MiB in uploads/cache/.
+datacap_fixture() {
+	local u="$1/htdocs/wp-content/uploads/cache"
+	wp_core "$1/htdocs" 6.8.3
+	mkdir -p "$u"
+	{ printf '<?php exit; ?>'; head -c 9437184 /dev/zero | tr '\0' a; } > "$u/x.php"
+	chmod -R a+rX "$1"
+}
+
+# pharslow_fixture <app-dir>: a site holding a phar, and a sparse 64 GiB code file read for a phar reference.
+pharslow_fixture() {
+	local p="$1/htdocs/wp-content/plugins/p"
+	wp_core "$1/htdocs" 6.8.3
+	php_file "$p/p.php" '/* Plugin Name: P */'
+	printf '<?php __HALT_COMPILER();' > "$1/htdocs/wp-cli.phar"
+	printf '<?php\n' > "$p/big.php"
+	truncate -s 64G "$p/big.php"
 	chmod -R a+rX "$1"
 }

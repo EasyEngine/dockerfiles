@@ -48,6 +48,8 @@ const SNIFF_BYTES     = 8192;
 // A file PHPCS reads through STDIN is copied to /out first; past this it is refused by size (`memory`), not copied.
 // Real PHP code of 8 MiB already exceeds 960M, though a mostly-comment file that large could be checked.
 const STDIN_MAX       = 16777216;
+// A data-only candidate larger than this isn't read to its end: it is listed as code instead.
+const DATA_MAX        = 8388608;
 // Bit of a file list entry's length field: the file has a PHP tag after other text, so its findings can't be trusted.
 const MIXED_FLAG      = 0x80000000;
 // What sniff() matches in a file's first SNIFF_BYTES, as one regex (no NUL anywhere, then an open tag), for the manifest.
@@ -1038,7 +1040,7 @@ final class Scanner {
 	}
 
 	/** Whether a file names `phar://` or `.phar`, in any case. */
-	private function namesPhar( string $real ): bool {
+	private function namesPhar( string $path, string $real ): bool {
 		$fh = open_regular( $real );
 		if ( null === $fh ) {
 			return false;
@@ -1046,6 +1048,10 @@ final class Scanner {
 		$tail  = '';
 		$found = false;
 		while ( ! $found && '' !== ( $chunk = (string) fread( $fh, 65536 ) ) ) {
+			if ( microtime( true ) >= $this->deadline ) {
+				fclose( $fh );
+				throw $this->timedOutAt( $path );
+			}
 			$found = (bool) preg_match( '#phar://|\.phar#i', $tail . $chunk );
 			$tail  = substr( $chunk, -6 );
 		}
@@ -1079,6 +1085,7 @@ final class Scanner {
 		$ok   = (bool) preg_match( '/\A(?:\xEF\xBB\xBF)?<\?php\s+(?:exit|die)\s*(?:\(\s*(?:\'[^\'\\\\]*\'|"[^"\\\\$]*"|\d+)?\s*\))?\s*;?\s*(__halt_compiler\s*\(\s*\)\s*;?\s*)?\?>/i', $head, $m );
 		if ( $ok && empty( $m[1] ) ) {
 			$rest = substr( $head, strlen( $m[0] ) );
+			$read = strlen( $head );
 			while ( true ) {
 				if ( preg_match( '/<\?(?:php(?:\s|\z)|=)/i', $rest ) ) {
 					$ok = false;
@@ -1090,6 +1097,11 @@ final class Scanner {
 					break;
 				}
 				if ( '' === $more ) {
+					break;
+				}
+				$read += strlen( $more );
+				if ( $read > DATA_MAX ) {
+					$ok = false;
 					break;
 				}
 				$rest = substr( $rest, -5 ) . $more; // A tag split across reads.
@@ -1576,7 +1588,7 @@ final class Scanner {
 			$batch[ $k ]['cap'] = (float) ( $code ? $this->cfg['file_timeout'] : $this->cfg['sniffed_timeout'] );
 			// Searched only on a site holding a phar, up to the first hit; not in a file refused by size.
 			$search = $this->pharCount > 0 && null === $this->pharNamedBy && ! ( $batch[ $k ]['stdin'] && $st['size'] > STDIN_MAX );
-			if ( $search && $this->namesPhar( $real ) ) {
+			if ( $search && $this->namesPhar( $f['path'], $real ) ) {
 				$this->pharNamedBy = $f['path'];
 			}
 		}
@@ -2786,6 +2798,9 @@ function wp_version( string $dir ): string {
 		// A line too long to read may hold it: then the version is unknown.
 		if ( null === $line || preg_match( '/\$wp_version\s*=/', $line ) ) {
 			$lines[] = (string) $line;
+		}
+		if ( count( $lines ) > 1 ) {
+			break;
 		}
 	}
 	fclose( $fh );
