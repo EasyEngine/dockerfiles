@@ -1879,6 +1879,10 @@ final class Scanner {
 	private function recordLint( array $f ): void {
 		$rel    = $this->rel( $f['comp'], $f['path'] );
 		$reason = $f['lint'];
+		if ( true === $reason ) {
+			$this->counted( $f, 0, 0 );
+			return;
+		}
 		if ( is_string( $reason ) ) {
 			$this->spoolNotChecked( $f['comp'], $rel, $reason, $f['real'] );
 			return;
@@ -1921,19 +1925,24 @@ final class Scanner {
 			$this->spoolNotChecked( $comp, $raw, 'unparseable', $f['real'] );
 			return;
 		}
-		// Text before the tag (a script with `<?php` in a string): an error, or PHPCS's own trouble, may be on code that never runs.
+		// Held for text before the tag (a script with `<?php` in a string), where an error or PHPCS's own trouble may be on code that never runs, and in a package, whose loads decide.
 		$messages = null;
-		if ( $f['mixed'] ) {
+		if ( $f['mixed'] || $this->inPackage( $f['path'] ) ) {
 			$messages = [];
 			while ( null !== ( $m = $reader->message() ) ) {
 				// No code at all (a bare `<?` with short tags off) runs nothing.
-				if ( 'ERROR' === $m[2] || ( 0 === strpos( $m[3], 'Internal.' ) && 'Internal.NoCodeFound' !== $m[3] ) ) {
+				if ( $f['mixed'] && ( 'ERROR' === $m[2] || ( 0 === strpos( $m[3], 'Internal.' ) && 'Internal.NoCodeFound' !== $m[3] ) ) ) {
 					$reader->skipMessages();
 					$this->spoolNotChecked( $comp, $raw, 'php_tag', $f['real'] );
 					return;
 				}
 				$messages[] = $m;
 			}
+		}
+		// PHP never reads it on the target, so nothing PHPCS says about it counts, its classes included.
+		if ( null !== $messages && in_array( 'ERROR', array_column( $messages, 2 ), true ) && $this->loadedOnlyAbove( $f['real'], $f['path'] ) ) {
+			$this->counted( $f, 0, 0 );
+			return;
 		}
 
 		foreach ( $block['d'] as $class ) {
@@ -2410,7 +2419,7 @@ final class Scanner {
 	/**
 	 * `php -l` with the target's PHP over a batch, then each failing file alone: PHPCompatibility misses some parse errors (`#[` before PHP 8, an unclosed comment). Not for targets before 8.0 (none in the image), nor files with text before the tag and no template name.
 	 *
-	 * @return array<int,array{0:int,1:string}|string> By batch key, the files that fail: [ line, message ] or a not_checked reason.
+	 * @return array<int,array{0:int,1:string}|string|true> By batch key, the files that fail: [ line, message ], a not_checked reason, or true when its package loads it only above the target.
 	 */
 	private function lint( array $batch ): array {
 		$paths = [];
@@ -2436,8 +2445,10 @@ final class Scanner {
 			}
 			if ( 0 !== $res['rc'] ) {
 				$result = $this->lintResult( $res, $real );
+				// PHP never reads it on the target: no verdict on it, from the lint or PHPCS.
 				if ( is_array( $result ) && $this->loadedOnlyAbove( $real, $batch[ $k ]['path'] ) ) {
-					continue; // PHP never parses it on the target, so PHPCS checks it as usual.
+					$failed[ $k ] = true;
+					continue;
 				}
 				// Not named as code (a `.stub`, a template): the file may never run as PHP, so its failure can't prove a break.
 				$failed[ $k ] = ! $batch[ $k ]['code'] && is_array( $result ) ? 'php_tag' : $result;
@@ -2447,42 +2458,58 @@ final class Scanner {
 	}
 
 	/**
-	 * Whether the code beside a file in a Composer package loads it only above the target, as Symfony's polyfills load bootstrap85.php. Every string naming it there must sit in `if ( <version test> ) { [return] require __DIR__ . '/name'; }`, the test holding only above the target; a code file beside it that can't be read may name it too.
+	 * Whether its Composer package loads a file only above the target, as Symfony's polyfills load bootstrap85.php or Resources/Deprecated.php: every string naming it in the code files of its directory and their direct subdirectories is a gated load (gatedLoad()), and there is one.
 	 */
 	private function loadedOnlyAbove( string $real, string $path ): bool {
 		// App code may load it from anywhere; a package is loaded through its own files.
 		if ( ! $this->inPackage( $path ) ) {
 			return false;
 		}
-		$dir  = dirname( $real );
-		$name = basename( $real );
-		// Read once per directory: a flat legacy dir can have hundreds of files the lint fails.
+		$dir = dirname( $real );
+		// Read once per directory: a flat legacy dir can have hundreds of files with errors.
 		if ( ! array_key_exists( $dir, $this->loads ) ) {
 			$this->loads[ $dir ] = $this->loadsIn( $dir, $path );
 		}
-		$above = 0;
+		$name  = basename( $real );
+		$gated = 0;
 		$all   = 0;
 		foreach ( (array) $this->loads[ $dir ] as $file => $names ) {
+			// Only the file itself is skipped: a namesake in a subdirectory may be its loader.
 			if ( $file !== $name && isset( $names[ $name ] ) ) {
-				$above += $names[ $name ][0];
+				$gated += $names[ $name ][0];
 				$all   += $names[ $name ][1];
 			}
 		}
-		return null !== $this->loads[ $dir ] && $above > 0 && $above === $all;
+		return null !== $this->loads[ $dir ] && $gated > 0 && $gated === $all;
 	}
 
-	/** @return array<string,array<string,int[]>>|null Per code file here, the code file names its strings end in: [ loaded only above the target, all ]. */
+	/**
+	 * Per code file in the directory or a direct subdirectory (by relative path), the code file names its strings end in: [ gated loads, all ]; null when one of them can't be read.
+	 *
+	 * @return array<string,array<string,int[]>>|null
+	 */
 	private function loadsIn( string $dir, string $path ): ?array {
 		$above = Guard::target( $this->cfg['version'] )[1];
+		$files = [];
+		foreach ( (array) $this->readDir( $dir ) as $entry ) {
+			$sub = is_dir( "$dir/$entry" ) ? $this->readDir( "$dir/$entry" ) : [];
+			if ( null === $sub ) {
+				return null;
+			}
+			$files[ $entry ] = false;
+			foreach ( $sub as $file ) {
+				$files[ "$entry/$file" ] = true;
+			}
+		}
 		$loads = [];
-		foreach ( (array) $this->readDir( $dir ) as $file ) {
+		foreach ( $files as $file => $child ) {
 			if ( ! $this->isPhpName( $file ) ) {
 				continue;
 			}
 			if ( microtime( true ) >= $this->deadline ) {
 				throw $this->timedOutAt( $path );
 			}
-			$tokens = code_tokens( $dir . '/' . $file );
+			$tokens = code_tokens( "$dir/$file" );
 			if ( null === $tokens ) {
 				return null;
 			}
@@ -2491,32 +2518,57 @@ final class Scanner {
 				if ( in_array( $id, [ T_CONSTANT_ENCAPSED_STRING, T_ENCAPSED_AND_WHITESPACE ], true ) && $this->isPhpName( $named ) ) {
 					$count = $loads[ $file ][ $named ] ?? [ 0, 0 ];
 
-					$loads[ $file ][ $named ] = [ $count[0] + (int) $this->gatedAbove( $tokens, $i, $above ), $count[1] + 1 ];
+					$loads[ $file ][ $named ] = [ $count[0] + (int) $this->gatedLoad( $tokens, $i, $child, $above ), $count[1] + 1 ];
 				}
 			}
 		}
 		return $loads;
 	}
 
-	/** Whether the string at $i is the `'/name'` of `if ( <test> ) { [return] require|include[_once] __DIR__ . '/name'; }`, the test holding only from $above on. */
-	private function gatedAbove( array $tokens, int $i, int $above ): bool {
-		$text = static function ( $at ) use ( $tokens ) {
-			return $tokens[ $at ][1] ?? '';
-		};
-		$load = in_array( $tokens[ $i - 3 ][0] ?? null, [ T_REQUIRE, T_REQUIRE_ONCE, T_INCLUDE, T_INCLUDE_ONCE ], true );
-		if ( ! $load || ! preg_match( '#^([\'"])/[^/\'"]+\1$#', $text( $i ) ) || [ '.', ';', '}' ] !== [ $text( $i - 1 ), $text( $i + 1 ), $text( $i + 2 ) ] ) {
+	/**
+	 * Whether the string at $i is the `'/name'` of `[return] require|include[_once] <dir> . '/name';` alone in the block of an if or elseif that runs only from $above on. <dir> is `__DIR__`, or `dirname( __DIR__ )` in a subdirectory ($child). An elseif runs only where each earlier branch's "below n" test failed.
+	 */
+	private function gatedLoad( array $tokens, int $i, bool $child, int $above ): bool {
+		$text = static fn ( $at ) => $tokens[ $at ][1] ?? '';
+		if ( ! preg_match( '#^([\'"])/[^/\'"]+\1$#', $text( $i ) ) || [ '.', ';', '}' ] !== [ $text( $i - 1 ), $text( $i + 1 ), $text( $i + 2 ) ] ) {
 			return false;
 		}
-		$j = T_RETURN === ( $tokens[ $i - 4 ][0] ?? null ) ? $i - 5 : $i - 4;
-		if ( T_DIR !== ( $tokens[ $i - 2 ][0] ?? null ) || [ '{', ')' ] !== [ $text( $j ), $text( $j - 1 ) ] ) {
+		$dirname = 'dirname' === strtolower( ltrim( $text( $i - 5 ), '\\' ) ) && [ '(', ')' ] === [ $text( $i - 4 ), $text( $i - 2 ) ];
+		$at      = $child ? $i - 3 : $i - 2;
+		$load    = $child ? $i - 6 : $i - 3;
+		if ( T_DIR !== ( $tokens[ $at ][0] ?? null ) || ( $child && ! $dirname ) ) {
 			return false;
 		}
-		// Back to the condition's opening parenthesis.
-		for ( $k = $j - 2, $depth = 0; $k >= 0 && ( '(' !== $text( $k ) || $depth > 0 ); $k-- ) {
-			$depth += ( ')' === $text( $k ) ) - ( '(' === $text( $k ) );
+		$open = T_RETURN === ( $tokens[ $load - 1 ][0] ?? null ) ? $load - 2 : $load - 1;
+		$kind = $tokens[ $load ][0] ?? null;
+		if ( ! in_array( $kind, [ T_REQUIRE, T_REQUIRE_ONCE, T_INCLUDE, T_INCLUDE_ONCE ], true ) || [ '{', ')' ] !== [ $text( $open ), $text( $open - 1 ) ] ) {
+			return false;
 		}
-		$range = $k > 0 && T_IF === $tokens[ $k - 1 ][0] ? Guard::range( array_column( array_slice( $tokens, $k + 1, $j - $k - 2 ), 1 ) ) : null;
-		return null !== $range && $range[0] >= $above;
+		$branch = $this->branch( $tokens, $open - 1 );
+		if ( null === $branch || null === $branch[1] ) {
+			return false;
+		}
+		$lo = $branch[1][0];
+		while ( T_ELSEIF === $tokens[ $branch[0] ][0] && '}' === $text( $branch[0] - 1 ) ) {
+			$brace  = opening( $tokens, $branch[0] - 1 );
+			$branch = null !== $brace && ')' === $text( $brace - 1 ) ? $this->branch( $tokens, $brace - 1 ) : null;
+			if ( null === $branch ) {
+				break;
+			}
+			if ( null !== $branch[1] && 0 === $branch[1][0] ) {
+				$lo = max( $lo, $branch[1][1] );
+			}
+		}
+		return $lo >= $above;
+	}
+
+	/** The if or elseif whose condition ends at $close: [ its index, the version range its whole condition tests, or null ]; null when it is no such condition. */
+	private function branch( array $tokens, int $close ): ?array {
+		$open = opening( $tokens, $close );
+		if ( null === $open || ! in_array( $tokens[ $open - 1 ][0] ?? null, [ T_IF, T_ELSEIF ], true ) ) {
+			return null;
+		}
+		return [ $open - 1, Guard::range( array_column( array_slice( $tokens, $open + 1, $close - $open - 1 ), 1 ) ) ];
 	}
 
 	/** Before 8.3 `php -l` reads only its first file, so each file is linted alone. */
@@ -3102,6 +3154,20 @@ function code_tokens( string $path ): ?array {
 		}
 	}
 	return $tokens;
+}
+
+/** The index of the `(` or `{` (also `${`) that the `)` or `}` at $close closes, among code_tokens(); null when there is none. */
+function opening( array $tokens, int $close ): ?int {
+	$open  = ')' === $tokens[ $close ][1] ? [ '(' ] : [ '{', '${' ];
+	$depth = 0;
+	for ( $k = $close - 1; $k >= 0; $k-- ) {
+		if ( $tokens[ $k ][1] === $tokens[ $close ][1] ) {
+			$depth++;
+		} elseif ( in_array( $tokens[ $k ][1], $open, true ) && 0 === $depth-- ) {
+			return $k;
+		}
+	}
+	return null;
 }
 
 /** major.minor of a WordPress version, as EE's support table names branches. */

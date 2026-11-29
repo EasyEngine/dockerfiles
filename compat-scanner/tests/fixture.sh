@@ -1405,6 +1405,39 @@ if ( \\PHP_VERSION_ID >= 80500 ) {
 	chmod -R a+rX "$1"
 	chmod 0 "$v/acme/unreadsib/load.php"
 }
+# gatechain_fixture <app-dir>: package files loaded only from the next minors on through if/elseif chains (PHP 8.4 syntax in x.php, a PHP 8.2 class in b81.php), and loads that don't gate them.
+gatechain_fixture() {
+	local v="$1/htdocs/vendor" d
+	local hooks='class P_H { public int $x { get => 1; } }'
+	mkdir -p "$v/composer" && echo '{"packages":[]}' > "$v/composer/installed.json"
+	for d in own php84 low nonver elseonly dir2 dirdir dotdot deep array arraysub unread unreadsub; do php_file "$v/acme/$d/x.php" "$hooks"; done
+	php_file "$v/acme/own/load.php" "if ( \\PHP_VERSION_ID >= 80400 ) { } elseif ( \\PHP_VERSION_ID >= 80100 ) { require __DIR__ . '/x.php'; }"
+	php_file "$v/acme/php84/stubs/x.php" "if ( \\PHP_VERSION_ID < 80100 ) { } elseif ( \\PHP_VERSION_ID < 80400 ) { require dirname( __DIR__ ) . '/x.php'; }"
+	php_file "$v/acme/low/load.php" "if ( \\PHP_VERSION_ID < 80000 ) { } elseif ( \\PHP_VERSION_ID < 80400 ) { require __DIR__ . '/x.php'; }"
+	php_file "$v/acme/nonver/load.php" "if ( function_exists( 'p_x' ) ) { } elseif ( \\PHP_VERSION_ID < 80400 ) { require __DIR__ . '/x.php'; }"
+	php_file "$v/acme/elseonly/load.php" "if ( \\PHP_VERSION_ID < 80100 ) { } else { require __DIR__ . '/x.php'; }"
+	php_file "$v/acme/dir2/sub/load.php" "if ( \\PHP_VERSION_ID >= 80100 ) { require dirname( __DIR__, 2 ) . '/x.php'; }"
+	php_file "$v/acme/dirdir/sub/load.php" "if ( \\PHP_VERSION_ID >= 80100 ) { require dirname( dirname( __DIR__ ) ) . '/x.php'; }"
+	php_file "$v/acme/dotdot/sub/load.php" "if ( \\PHP_VERSION_ID >= 80100 ) { require __DIR__ . '/../x.php'; }"
+	php_file "$v/acme/deep/a/b/load.php" "if ( \\PHP_VERSION_ID >= 80100 ) { require dirname( dirname( __DIR__ ) ) . '/x.php'; }"
+	for d in array arraysub unread unreadsub; do php_file "$v/acme/$d/load.php" "if ( \\PHP_VERSION_ID >= 80100 ) { require __DIR__ . '/x.php'; }"; done
+	php_file "$v/acme/array/list.php" "\$files = [ 'x.php' ];"
+	php_file "$v/acme/arraysub/sub/list.php" "\$files = [ 'x.php' ];"
+	php_file "$v/acme/unread/other.php" '$a = 1;'
+	php_file "$v/acme/unreadsub/sub/other.php" '$a = 1;'
+	php_file "$v/acme/b81/bootstrap.php" "if ( \\PHP_VERSION_ID >= 80100 ) { return require __DIR__ . '/b81.php'; }"
+	php_file "$v/acme/b81/b81.php" '$r = new \Random\Randomizer();'
+	# A gated file's classes go with its findings: the site's own new Fiber stays reported.
+	php_file "$v/acme/decl/load.php" "if ( \\PHP_VERSION_ID >= 80100 ) { require __DIR__ . '/fiber.php'; }"
+	php_file "$v/acme/decl/fiber.php" 'class Fiber {}
+$r = new \Random\Randomizer();'
+	php_file "$1/htdocs/fiber.php" '$f = new Fiber( function () {} );'
+	# The php84 shape in app code.
+	php_file "$1/htdocs/app/x.php" "$hooks"
+	php_file "$1/htdocs/app/stubs/x.php" "if ( \\PHP_VERSION_ID < 80100 ) { } elseif ( \\PHP_VERSION_ID < 80400 ) { require dirname( __DIR__ ) . '/x.php'; }"
+	chmod -R a+rX "$1"
+	chmod 0 "$v/acme/unread/other.php" "$v/acme/unreadsub/sub/other.php"
+}
 # Syntax only some targets reject, also inside a file whose code runs only below the target.
 targetlint_fixture() {
 	local h="$1/htdocs"

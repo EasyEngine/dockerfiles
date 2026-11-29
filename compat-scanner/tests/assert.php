@@ -1072,10 +1072,19 @@ foreach ( [ '7.4' => [], '8.0' => $nt80, '8.3' => array_merge( [ 'other:::attrib
 	eq( finding_files( report( "nativetables-$v" ) ), $want, "nativetables-$v: names native in the target, declared unguarded" );
 }
 
-// symfony/polyfill's stubs and bootstrap85.php, which PHP never runs or loads on the target, give no error there; look-alikes do.
-$parse = 'CompatScanner.Syntax.ParseError';
-$names = 'PHPCompatibility.Namespaces.ReservedNames.';
-$pf    = [
+// symfony/polyfill's stubs, bootstrap85.php, polyfill-php84's Resources/*.php and polyfill-php83's bootstrap81.php, which PHP never runs or loads on the target, give no error there; look-alikes do.
+$parse  = 'CompatScanner.Syntax.ParseError';
+$names  = 'PHPCompatibility.Namespaces.ReservedNames.';
+$always = [
+	"acme/always/bootstrap85.php:$parse",
+	"acme/bigsib/bootstrap85.php:$parse",
+	"acme/gatetxt/broken.php:$parse",
+	"acme/quoted/bootstrap85.php:$parse",
+	"acme/unreadsib/bootstrap85.php:$parse",
+];
+$pf     = [
+	'8.0' => $always,
+	'8.1' => $always,
 	// A gate 8.4.1 passes loads it on 8.4; a sibling too big or unreadable to check may load it too.
 	'8.2' => [
 		"acme/always/bootstrap85.php:$parse",
@@ -1109,10 +1118,26 @@ foreach ( $pf as $v => $want ) {
 	eq( $got, $want, "polyfill-$v: errors only where PHP would load or run the file" );
 }
 // PHP 8.5 parses bootstrap85.php: only the unreadable sibling is an entry.
-foreach ( [ '8.2', '8.4', '8.5' ] as $v ) {
+foreach ( [ '8.0', '8.1', '8.2', '8.4', '8.5' ] as $v ) {
 	$pf  = report( "polyfill-$v" );
 	$got = [ array_column( $pf['not_checked'] ?? [], 'file' ), raw( "polyfill-$v.stderr" ) ];
 	eq( $got, [ [ 'acme/unreadsib/load.php' ], '' ], "polyfill-$v: no other entry, nothing on stderr" );
+}
+// A package file loaded only from the next minors on, through an if/elseif chain, is out of the verdict, PHPCS findings and classes included; other loads keep it in.
+$kept = [];
+foreach ( [ 'array', 'arraysub', 'deep', 'dir2', 'dirdir', 'dotdot', 'elseonly', 'low', 'nonver', 'unread', 'unreadsub' ] as $d ) {
+	$kept[] = "directory:vendor::acme/$d/x.php";
+}
+$at81 = [ 'directory:vendor::acme/b81/b81.php', 'directory:vendor::acme/decl/fiber.php', 'directory:vendor::acme/own/x.php', 'directory:vendor::acme/php84/x.php' ];
+$gc   = [
+	'8.0' => array_merge( [ 'directory:app::x.php' ], $kept, [ 'other:::fiber.php' ] ),
+	'8.1' => array_merge( [ 'directory:app::x.php' ], $kept, $at81 ),
+	'8.2' => array_merge( [ 'directory:app::x.php' ], $kept, array_slice( $at81, 1 ) ),
+	'8.3' => array_merge( [ 'directory:app::x.php' ], $kept, array_slice( $at81, 1 ) ),
+];
+foreach ( $gc as $v => $want ) {
+	sort( $want );
+	eq( array_values( array_unique( finding_files( report( "gatechain-$v" ) ) ) ), $want, "gatechain-$v: a package file is left out only where its package loads it above the target alone" );
 }
 tool_error( 'slowsib', 'timed out after 3 s at htdocs/vendor/acme/slow/a.php', 1 );
 $secs = trim( raw( 'slowsib.secs' ) );

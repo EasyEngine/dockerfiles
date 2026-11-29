@@ -475,7 +475,9 @@ for v in 7.4 8.0 8.3; do scan "nativetables-$v" "$WORK/nativetables" php /var/ww
 
 # symfony/polyfill files PHP never loads or runs on the target, and look-alikes it would.
 polyfill_fixture "$WORK/polyfill"
-for v in 8.2 8.4 8.5; do scan "polyfill-$v" "$WORK/polyfill" php /var/www/htdocs "$v" 600; done
+for v in 8.0 8.1 8.2 8.4 8.5; do scan "polyfill-$v" "$WORK/polyfill" php /var/www/htdocs "$v" 600; done
+gatechain_fixture "$WORK/gatechain"
+for v in 8.0 8.1 8.2 8.3; do scan "gatechain-$v" "$WORK/gatechain" php /var/www/htdocs "$v" 600; done
 appgate_fixture "$WORK/appgate"
 scan appgate "$WORK/appgate" php /var/www/htdocs 8.4 600
 # The bootstrap check reads the files beside a failing one only until the deadline.
