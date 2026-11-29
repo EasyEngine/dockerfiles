@@ -1188,6 +1188,9 @@ $want = [ 'directory:../lib::beside.php', 'directory:off::quiet.php', 'other:::o
 eq( finding_files( report( 'shortini' ) ), $want, 'shortini: short tags on where a .user.ini from the doc root down turns them on, and beside the doc root' );
 $want = [ 'directory:sub::off/below.php', 'directory:sub::on.php' ];
 eq( finding_files( report( 'shortdeep' ) ), $want, 'shortdeep: a .user.ini that turns short tags on reaches the dirs below it, not those above' );
+foreach ( [ 'shortrootoff', 'shortrootoff-on' ] as $name ) {
+	eq( finding_files( report( $name ) ), [ 'directory:sub::on.php' ], "$name: the doc root's .user.ini Off holds there over the default, a deeper On still counts" );
+}
 foreach ( [ 'shortiniwp-flat', 'shortiniwp-release' ] as $name ) {
 	eq( finding_files( report( $name ) ), [ 'plugin:p::view.php' ], "$name: a WordPress root's .user.ini turns short tags on for its plugins" );
 }

@@ -1405,6 +1405,13 @@ if ( \\PHP_VERSION_ID >= 80500 ) {
 	chmod -R a+rX "$1"
 	chmod 0 "$v/acme/unreadsib/load.php"
 }
+# short_open_tag off in the doc root's .user.ini, on again in sub/: the doc root's value holds for the scripts there, whatever the default.
+shortrootoff_fixture() {
+	local h="$1/htdocs" f
+	mkdir -p "$h/sub" && printf 'short_open_tag = Off\n' > "$h/.user.ini" && printf 'short_open_tag = On\n' > "$h/sub/.user.ini"
+	for f in top.php sub/on.php; do printf '<html>\n<? $x = each( $a ); ?>\n' > "$h/$f"; done
+	chmod -R a+rX "$1"
+}
 # gatechain_fixture <app-dir>: package files loaded only from the next minors on through if/elseif chains (PHP 8.4 syntax in x.php, a PHP 8.2 class in b81.php), and loads that don't gate them.
 gatechain_fixture() {
 	local v="$1/htdocs/vendor" d

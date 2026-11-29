@@ -1766,25 +1766,25 @@ final class Scanner {
 	}
 
 	/**
-	 * short_open_tag for a file: on when it is on by default or any .user.ini from the doc root down to the file's directory turns it on, since PHP-FPM applies the entry script's chain, which may stop above the file; for a file outside the doc root, the doc root's.
+	 * short_open_tag for a file, unless the pool locks it: the doc root's value (its .user.ini, else the default), or on when a deeper .user.ini on the way to the file's directory turns it on. PHP-FPM applies the requested script's chain, and a script higher up may include the file; for a file outside the doc root, the doc root's value.
 	 */
 	private function shortFor( string $path ): bool {
-		if ( $this->cfg['short_tags'] || $this->cfg['short_locked'] || ! $this->shortIni ) {
+		if ( $this->cfg['short_locked'] || ! $this->shortIni ) {
 			return $this->cfg['short_tags'];
 		}
-		$root = is_string( $this->cfg['served'] ) && '' !== $this->cfg['served'] ? $this->cfg['served'] : $this->cfg['path'];
-		$dir  = dirname( $path );
-		if ( $dir !== $root && 0 !== strpos( $dir, $root . '/' ) ) {
-			return $this->shortIni[ $root ] ?? false;
+		$root  = is_string( $this->cfg['served'] ) && '' !== $this->cfg['served'] ? $this->cfg['served'] : $this->cfg['path'];
+		$dir   = dirname( $path );
+		$short = $this->shortIni[ $root ] ?? $this->cfg['short_tags'];
+		if ( $short || ( $dir !== $root && 0 !== strpos( $dir, $root . '/' ) ) ) {
+			return $short;
 		}
-		for ( $at = $root; ; $at .= '/' . strtok( substr( $dir, strlen( $at ) + 1 ), '/' ) ) {
+		for ( $at = $root; $at !== $dir; ) {
+			$at .= '/' . strtok( substr( $dir, strlen( $at ) + 1 ), '/' );
 			if ( $this->shortIni[ $at ] ?? false ) {
 				return true;
 			}
-			if ( $at === $dir ) {
-				return false;
-			}
 		}
+		return false;
 	}
 
 	/** Steps 2 to 4 for one file. */
