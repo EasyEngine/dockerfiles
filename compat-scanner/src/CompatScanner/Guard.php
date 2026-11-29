@@ -142,7 +142,9 @@ final class Guard {
 		$depth = count( $tokens[ $open ]['nested_parenthesis'] ?? [] ) + 1;
 		$join  = $or ? [ T_BOOLEAN_OR, T_LOGICAL_OR ] : [ T_BOOLEAN_AND, T_LOGICAL_AND ];
 		$other = $or ? [ T_BOOLEAN_AND, T_LOGICAL_AND ] : [ T_BOOLEAN_OR, T_LOGICAL_OR ];
-		$other = array_merge( $other, [ T_LOGICAL_XOR, T_INLINE_THEN, T_COALESCE ] );
+		// These bind looser than `&&` and `||` and take in the operators after them: `! $x = a && b` is `! ( $x = ( a && b ) )`.
+		$looser = [ T_FN, T_PRINT, T_YIELD, T_YIELD_FROM, T_THROW, T_INCLUDE, T_INCLUDE_ONCE, T_REQUIRE, T_REQUIRE_ONCE ];
+		$other  = array_merge( $other, [ T_LOGICAL_XOR, T_INLINE_THEN, T_COALESCE ], $looser, array_keys( Tokens::ASSIGNMENT_TOKENS ) );
 
 		$operands = [ [] ];
 		for ( $i = $open + 1; $i < $tokens[ $ptr ]['parenthesis_closer']; $i++ ) {
@@ -150,11 +152,16 @@ final class Guard {
 			if ( isset( Tokens::EMPTY_TOKENS[ $code ] ) ) {
 				continue;
 			}
-			$top = count( $tokens[ $i ]['nested_parenthesis'] ?? [] ) === $depth;
+			// Operators in brackets or braces belong to what they hold: `[ a && b ]`, `$m[ a && b ]`, a closure's body.
+			$top = $i > $inside && count( $tokens[ $i ]['nested_parenthesis'] ?? [] ) === $depth;
+			if ( $top && ( $tokens[ $i ]['bracket_opener'] ?? null ) === $i ) {
+				$inside = $tokens[ $i ]['bracket_closer'];
+			}
 			if ( $top && in_array( $code, $other, true ) ) {
 				return null;
 			}
 			if ( $top && in_array( $code, $join, true ) ) {
+		$inside   = -1;
 				$operands[] = [];
 				continue;
 			}

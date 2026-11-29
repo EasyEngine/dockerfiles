@@ -51,6 +51,8 @@ $rows = [
 	[ 'f-ver-not', 'fatal', 'reported', 'if ( ! ( PHP_VERSION_ID < 80500 ) ) { ' . F . ' }' ],
 	[ 'f-ver-or', 'fatal', 'reported', "if ( PHP_VERSION_ID < 80500 || ! defined( 'P_X' ) ) { " . F . ' }' ],
 	[ 'f-ver-sum', 'fatal', 'reported', 'if ( PHP_VERSION_ID < 80500 + 100 ) { ' . F . ' }' ],
+	[ 'f-bracket-array', 'fatal', 'reported', 'if ( [ true && \\PHP_VERSION_ID < 80500 && true ] ) { ' . F . ' }' ],
+	[ 'f-bracket-index', 'fatal', 'reported', 'if ( [ 1, 1 ][ true && \\PHP_VERSION_ID < 80500 && true ] ) { ' . F . ' }' ],
 	[ 'f-ver-high', 'fatal', 'reported', 'if ( PHP_VERSION_ID < 80600 ) { ' . F . ' }' ],
 	[ 'f-ver-le-high', 'fatal', 'reported', 'if ( PHP_VERSION_ID <= 80500 ) { ' . F . ' }' ],
 	[ 'f-ver-yoda-high', 'fatal', 'reported', 'if ( 80500 >= PHP_VERSION_ID ) { ' . F . ' }' ],

@@ -34,6 +34,13 @@ $rows = [
 	[ 'e-vc-patch-99', '8.0', 'fatal', 'reported', "if ( version_compare( PHP_VERSION, '7.4.99', '>=' ) ) { " . E . ' }' ],
 	[ 'e-else-exists', '8.0', 'fatal', 'reported', "if ( function_exists( 'each' ) ) { } else { " . E . ' }' ],
 	[ 'e-after', '8.0', 'fatal', 'reported', "if ( function_exists( 'each' ) ) { }\n" . E ],
+	// `&&` inside brackets, or after an operator that binds looser, doesn't join the condition's operands.
+	[ 'e-bracket-array', '8.0', 'fatal', 'reported', 'if ( [ true && \\PHP_VERSION_ID < 80000 && true ] ) { ' . E . ' }' ],
+	[ 'e-bracket-index', '8.0', 'fatal', 'reported', 'if ( [ 1, 1 ][ true && \\PHP_VERSION_ID < 80000 && true ] ) { ' . E . ' }' ],
+	[ 'e-arrow-fn', '8.0', 'fatal', 'reported', 'if ( fn() => true && \\PHP_VERSION_ID < 80000 && true ) { ' . E . ' }' ],
+	[ 'e-not-assign', '8.0', 'fatal', 'reported', 'if ( ! $x = true && \\PHP_VERSION_ID < 80000 ) { ' . E . ' }' ],
+	[ 'e-print', '8.0', 'fatal', 'reported', "if ( print '' && \\PHP_VERSION_ID < 80000 ) { " . E . ' }' ],
+	[ 'e-ver-and-index', '8.0', 'ok', 'quiet', 'if ( \\PHP_VERSION_ID < 80000 && $a[0] ) { ' . E . ' }' ],
 	// A guard around a function, class or closure decides only whether it exists; the call outside runs it.
 	[ 'e-wrapper', '8.0', 'fatal', 'reported', "if ( function_exists( 'each' ) ) { function p_w( \$a ) { " . E . " } }\np_w( \$a );" ],
 	[ 'e-wrapper-class', '8.0', 'fatal', 'reported', "if ( function_exists( 'each' ) ) { class P_W { static function m( \$a ) { " . E . " } } }\nP_W::m( \$a );" ],
