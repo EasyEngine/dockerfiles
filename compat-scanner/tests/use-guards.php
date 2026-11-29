@@ -13,7 +13,6 @@ $rows = [
 	[ 'e-exists-fq', '8.0', 'ok', 'quiet', "if ( \\function_exists( 'EACH' ) ) { " . E . ' }' ],
 	[ 'e-exists-and', '8.0', 'ok', 'quiet', "if ( defined( 'PHP_EOL' ) && function_exists( 'each' ) ) { " . E . ' }' ],
 	[ 'e-nested', '8.0', 'ok', 'quiet', "if ( function_exists( 'each' ) ) { if ( true ) { " . E . ' } }' ],
-	[ 'e-in-function', '8.0', 'ok', 'quiet', "if ( function_exists( 'each' ) ) { function p_e( \$a ) { return each( \$a ); } }" ],
 	[ 'e-else', '8.0', 'ok', 'quiet', "if ( ! function_exists( 'each' ) ) { } else { " . E . ' }' ],
 	[ 'e-else-or', '8.0', 'ok', 'quiet', "if ( ! function_exists( 'each' ) || false ) { } else { " . E . ' }' ],
 	[ 'e-ver', '8.0', 'ok', 'quiet', 'if ( PHP_VERSION_ID < 80000 ) { ' . E . ' }' ],
@@ -21,6 +20,8 @@ $rows = [
 	[ 'e-vc', '8.0', 'ok', 'quiet', "if ( version_compare( PHP_VERSION, '8.0', '<' ) ) { " . E . ' }' ],
 	[ 'e-else-ver', '8.0', 'ok', 'quiet', 'if ( PHP_VERSION_ID >= 80000 ) { } else { ' . E . ' }' ],
 	[ 'e-mysql', '8.0', 'ok', 'quiet', "if ( function_exists( 'mysql_query' ) ) { mysql_query( 'SELECT 1' ); }" ],
+	[ 'e-in-guarded-function', '8.0', 'ok', 'quiet', "function p_g( \$a ) { if ( function_exists( 'each' ) ) { " . E . " } }\np_g( \$a );" ],
+	[ 'e-goto-before', '8.0', 'ok', 'quiet', "goto g;\ng:\nif ( function_exists( 'each' ) ) { " . E . ' }' ],
 	// Shapes that don't guard it.
 	[ 'e-or', '8.0', 'fatal', 'reported', "if ( function_exists( 'each' ) || true ) { " . E . ' }' ],
 	[ 'e-missing', '8.0', 'fatal', 'reported', "if ( ! function_exists( 'each' ) ) { " . E . ' }' ],
@@ -28,10 +29,19 @@ $rows = [
 	[ 'e-ver-high', '8.0', 'fatal', 'reported', 'if ( PHP_VERSION_ID < 80100 ) { ' . E . ' }' ],
 	[ 'e-else-exists', '8.0', 'fatal', 'reported', "if ( function_exists( 'each' ) ) { } else { " . E . ' }' ],
 	[ 'e-after', '8.0', 'fatal', 'reported', "if ( function_exists( 'each' ) ) { }\n" . E ],
+	// A guard around a function, class or closure decides only whether it exists; the call outside runs it.
+	[ 'e-wrapper', '8.0', 'fatal', 'reported', "if ( function_exists( 'each' ) ) { function p_w( \$a ) { " . E . " } }\np_w( \$a );" ],
+	[ 'e-wrapper-class', '8.0', 'fatal', 'reported', "if ( function_exists( 'each' ) ) { class P_W { static function m( \$a ) { " . E . " } } }\nP_W::m( \$a );" ],
+	[ 'e-wrapper-ver', '8.0', 'fatal', 'reported', "if ( PHP_VERSION_ID < 80000 ) { function p_v( \$a ) { " . E . " } }\np_v( \$a );" ],
+	[ 'e-wrapper-closure', '8.0', 'fatal', 'reported', "\$f = null;\nif ( function_exists( 'each' ) ) { \$f = function ( \$a ) { " . E . " }; }\n\$f( \$a );" ],
+	[ 'e-wrapper-arrow', '8.0', 'fatal', 'reported', "\$f = null;\nif ( function_exists( 'each' ) ) { \$f = fn( \$a ) => each( \$a ); }\n\$f( \$a );" ],
+	// goto can enter the block past its guard.
+	[ 'e-goto-into', '8.0', 'fatal', 'reported', "goto g;\nif ( function_exists( 'each' ) ) {\ng:\n" . E . "\n}" ],
 	// Strict: PHP runs these, but they aren't shapes the grammar accepts.
 	[ 'e-in-condition', '8.0', 'ok', 'reported', "if ( function_exists( 'each' ) && each( \$a ) ) { }" ],
 	[ 'e-ternary', '8.0', 'ok', 'reported', "\$x = function_exists( 'each' ) ? each( \$a ) : null;" ],
 	[ 'e-vc-named', '8.0', 'ok', 'reported', "if ( version_compare( PHP_VERSION, '8.0', operator: '<' ) ) { " . E . ' }' ],
+	[ 'e-in-function', '8.0', 'ok', 'reported', "if ( function_exists( 'each' ) ) { function p_e( \$a ) { " . E . " } }" ],
 	// Not in PHP 8.0: array_is_list() and Fiber.
 	[ 'l-bare', '8.0', 'fatal', 'reported', L ],
 	[ 'l-exists', '8.0', 'ok', 'quiet', "if ( function_exists( 'array_is_list' ) ) { " . L . ' }' ],

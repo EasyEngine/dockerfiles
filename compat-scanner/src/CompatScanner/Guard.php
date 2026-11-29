@@ -48,11 +48,19 @@ final class Guard {
 	}
 
 	/**
-	 * Whether a block enclosing $ptr runs only where $inIf accepts an `&&` operand of its if or elseif, or is the else of an if with a `||` operand $inElse accepts.
+	 * Whether a block enclosing $ptr, within its innermost function or class and with no goto label in it, runs only where $inIf accepts an `&&` operand of its if or elseif, or is the else of an if with a `||` operand $inElse accepts.
 	 */
 	public static function encloses( File $file, int $ptr, callable $inIf, callable $inElse ): bool {
 		$tokens = $file->getTokens();
+		if ( ! $tokens[ $ptr ]['conditions'] ) {
+			return false;
+		}
+		$scope = self::scope( $file, $ptr );
 		foreach ( array_keys( $tokens[ $ptr ]['conditions'] ) as $block ) {
+			// A guard around a function or class decides only whether it is declared; code outside the guard can call it.
+			if ( $block < $scope || self::jumpedInto( $file, $block ) ) {
+				continue;
+			}
 			if ( T_ELSE === $tokens[ $block ]['code'] ) {
 				// The closing brace before `else` belongs to the if or elseif it is the else of.
 				$prev = $file->findPrevious( Tokens::EMPTY_TOKENS, $block - 1, null, true );
@@ -65,6 +73,31 @@ final class Guard {
 			}
 		}
 		return false;
+	}
+
+	/** The innermost function, closure, arrow function or class around $ptr, or -1. */
+	private static function scope( File $file, int $ptr ): int {
+		$tokens = $file->getTokens();
+		$scope  = -1;
+		foreach ( $tokens[ $ptr ]['conditions'] as $block => $code ) {
+			if ( T_FUNCTION === $code || T_CLOSURE === $code || isset( Tokens::OO_SCOPE_TOKENS[ $code ] ) ) {
+				$scope = $block;
+			}
+		}
+		// Arrow functions aren't conditions; only one inside the outermost block matters.
+		$from = max( $scope, array_key_first( $tokens[ $ptr ]['conditions'] ) );
+		for ( $fn = $ptr; false !== ( $fn = $file->findPrevious( T_FN, $fn - 1, $from + 1 ) ); ) {
+			if ( ( $tokens[ $fn ]['scope_closer'] ?? -1 ) >= $ptr ) {
+				return $fn;
+			}
+		}
+		return $scope;
+	}
+
+	/** Whether a goto can enter the block: a label inside it. */
+	private static function jumpedInto( File $file, int $block ): bool {
+		$tokens = $file->getTokens();
+		return isset( $tokens[ $block ]['scope_closer'] ) && false !== $file->findNext( T_GOTO_LABEL, $block, $tokens[ $block ]['scope_closer'] );
 	}
 
 	/** Whether the operand is `check( 'name' )` with that polarity (false: negated), or a version test whose range $fits accepts. */

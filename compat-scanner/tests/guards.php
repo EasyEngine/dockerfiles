@@ -68,6 +68,11 @@ $rows = [
 	[ 'f-in-function', 'fatal', 'reported', 'function p_boot() { ' . F . " }\np_boot();" ],
 	[ 'f-in-method', 'fatal', 'reported', 'class P_H { static function load() { ' . F . " } }\nP_H::load();" ],
 	[ 'f-in-closure', 'fatal', 'reported', 'class P_K { static function load() { $f = function () { ' . F . " }; \$f(); } }\nP_K::load();" ],
+	// A guard around the function that declares it decides only whether that function exists.
+	[ 'f-in-guarded-function', 'fatal', 'reported', "if ( ! function_exists( 'array_first' ) ) { function p_decl() { " . F . " } }\np_decl();" ],
+	// goto can enter the guard's block.
+	[ 'f-goto-into', 'fatal', 'reported', "goto p_g;\nif ( ! function_exists( 'array_first' ) ) {\np_g:\n" . F . "\n}" ],
+	[ 'f-goto-before', 'ok', 'quiet', "goto p_g;\np_g:\nif ( ! function_exists( 'array_first' ) ) { " . F . ' }' ],
 	// Strict: PHP runs these, but they aren't shapes the grammar accepts.
 	[ 'f-callable', 'ok', 'reported', "if ( ! is_callable( 'array_first' ) ) { " . F . ' }' ],
 	[ 'f-ver-sep-ok', 'ok', 'reported', 'if ( PHP_VERSION_ID < 80_500 ) { ' . F . ' }' ],
