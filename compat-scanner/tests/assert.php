@@ -940,7 +940,7 @@ eq(
 
 eq( counts( 'longline' ), [ 'ok', null, 0, 1, 4 ], 'longline: a line too long to read, or many long ones, is no tool_error' );
 $bd = [ counts( 'bigdecl' ), finding_files( report( 'bigdecl' ) ) ];
-eq( $bd, [ [ 'ok', false, 1, 2, 0 ], [ 'directory:htdocs::index.php' ] ], 'bigdecl: a declared-class list too long for a line is no tool_error' );
+eq( $bd, [ [ 'ok', false, 1, 2, 0 ], [ 'other:::index.php' ] ], 'bigdecl: a declared-class list too long for a line is no tool_error' );
 $long_nc = [
 	nc( 'other', '', null, '/var/www/htdocs/.user.ini', 'unreadable' ),
 	nc( 'other', '', null, '/var/www/htdocs/edge/.user.ini', 'unreadable' ),
