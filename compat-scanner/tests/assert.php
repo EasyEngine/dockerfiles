@@ -939,6 +939,8 @@ eq(
 );
 
 eq( counts( 'longline' ), [ 'ok', null, 0, 1, 4 ], 'longline: a line too long to read, or many long ones, is no tool_error' );
+$bd = [ counts( 'bigdecl' ), finding_files( report( 'bigdecl' ) ) ];
+eq( $bd, [ [ 'ok', false, 1, 2, 0 ], [ 'directory:htdocs::index.php' ] ], 'bigdecl: a declared-class list too long for a line is no tool_error' );
 $long_nc = [
 	nc( 'other', '', null, '/var/www/htdocs/.user.ini', 'unreadable' ),
 	nc( 'other', '', null, '/var/www/htdocs/edge/.user.ini', 'unreadable' ),
@@ -1230,8 +1232,6 @@ foreach ( [ 'shortiniwp-flat', 'shortiniwp-release' ] as $name ) {
 }
 eq( finding_files( report( 'shortini-locked' ) ), [], 'shortini-locked: a pool that locks the setting overrides every .user.ini' );
 
-eq( counts( 'burst' ), [ 'ok', false, 2, 402, 0 ], 'burst: a lint per file, one after another, stays within a pids limit of 8' );
-tool_error( 'slowlint', 'timed out after 2 s at htdocs/big.tpl', 1 );
 $ui = [ nc( 'directory', 'current', null, 'public/.user.ini', 'unreadable' ) ];
 $pp = [ nc( 'other', '', null, '/var/www/htdocs/releases/1/prepend.php', 'unreadable' ) ];
 $uo = [
@@ -1245,6 +1245,8 @@ foreach ( $uo as $row => $want ) {
 	$got = [ field( $r, 'safe_to_upgrade' ), finding_files( $r ), $r['not_checked'] ?? null ];
 	eq( $got, $want, "uiniold-$row: a live .user.ini linked into a left-out old release is unreadable; linked from shared/, it is read" );
 }
+eq( counts( 'burst' ), [ 'ok', false, 2, 402, 0 ], 'burst: a lint per file, one after another, stays within a pids limit of 8' );
+tool_error( 'slowlint', 'timed out after 2 s at htdocs/big.tpl', 1 );
 eq( counts( 'dirlinks' ), [ 'ok', true, 0, 1, 0 ], 'dirlinks: 12,000 directory links with no .user.ini setting to test finish within 10 s' );
 
 foreach ( [ 'wpextra-dir', 'wpextra-parent' ] as $name ) {

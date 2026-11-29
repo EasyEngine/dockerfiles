@@ -406,6 +406,8 @@ scan require "$WORK/require" wp /var/www/htdocs 8.4 600 \
 # One huge line in a .user.ini or version.php, read in little entrypoint memory: an entry and an unknown version.
 longline_fixture "$WORK/longline"
 ENTRY_MEMORY=32M scan longline "$WORK/longline" php /var/www/htdocs 8.4 600 -e COMPAT_WP_SUPPORTED=6.8
+bigdecl_fixture "$WORK/bigdecl"
+scan bigdecl "$WORK/bigdecl" php /var/www/htdocs 8.0 600
 
 # Each line style of a .user.ini PHP reads; a .user.ini is read though another name of it is listed first.
 userini_fixture "$WORK/userini"
@@ -555,14 +557,14 @@ for v in flat release; do shortiniwp_fixture "$WORK/shortiniwp-$v" "$v"; done
 scan shortiniwp-flat "$WORK/shortiniwp-flat" wp /var/www/htdocs 8.0 600 -e COMPAT_WP_SUPPORTED=6.8
 scan shortiniwp-release "$WORK/shortiniwp-release" wp /var/www/htdocs/current 8.0 600 -e COMPAT_WP_SUPPORTED=6.8
 
-# Quick runs one after another (a lint per file) stay within a small pids limit; a lint the deadline ends is a timeout.
-burst_fixture "$WORK/burst"
 # A .user.ini in the live release linked into the left-out old release, and the same settings linked from shared/.
 for row in on:On prepend:prepend on-shared:On:shared prepend-shared:prepend:shared; do
 	IFS=: read -r name how shared <<< "$row"
 	uiniold_fixture "$WORK/uiniold-$name" "$how" "$shared"
 	scan "uiniold-$name" "$WORK/uiniold-$name" php /var/www/htdocs/current/public 8.0 600
 done
+# Quick runs one after another (a lint per file) stay within a small pids limit; a lint the deadline ends is a timeout.
+burst_fixture "$WORK/burst"
 scan burst "$WORK/burst" php /var/www/htdocs 8.4 600 --pids-limit 8
 slowlint_fixture "$WORK/slowlint"
 scan slowlint "$WORK/slowlint" php /var/www/htdocs 8.4 2 -e COMPAT_FILE_TIMEOUT=1

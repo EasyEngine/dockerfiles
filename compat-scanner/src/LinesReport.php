@@ -20,6 +20,9 @@ class LinesReport implements Report {
 	// and 64 KiB stays below that even when every byte is escaped as \u00XX.
 	const MESSAGE_MAX = 65536;
 
+	/** The longest line the entrypoint reads: its LINE_MAX less the `\n`. */
+	const LINE_MAX = 1048575;
+
 	/** PHPCompatibility findings on a name, by source prefix: dropped in a block that runs only where the name exists or not on the target. */
 	const GUARDED = [
 		'PHPCompatibility.FunctionUse.NewFunctions.'      => 'function_exists',
@@ -85,7 +88,7 @@ class LinesReport implements Report {
 		}
 
 		$declared = $unparseable ? [] : $this->declared( $phpcsFile );
-		echo json_encode( [ 'f' => base64_encode( $report['filename'] ), 'n' => $count, 'u' => $unparseable, 'd' => $declared ], self::FLAGS ), "\n";
+		echo $this->header( [ 'f' => base64_encode( $report['filename'] ), 'n' => $count, 'u' => $unparseable, 'd' => $declared ] ), "\n";
 		foreach ( $kept as list( $line, $column, $message ) ) {
 			$text = $message['message'];
 			if ( strlen( $text ) > self::MESSAGE_MAX ) {
@@ -99,6 +102,17 @@ class LinesReport implements Report {
 		}
 
 		return true;
+	}
+
+	/** The header line; without the declared classes when the list is longer than the entrypoint reads. */
+	private function header( array $header ): string {
+		$line = json_encode( $header, self::FLAGS );
+		// Without the list the site's classes keep their new-class findings: stricter, never a lost scan.
+		if ( strlen( $line ) > self::LINE_MAX ) {
+			$header['d'] = [];
+			$line        = json_encode( $header, self::FLAGS );
+		}
+		return $line;
 	}
 
 	public function generate( string $cachedData, int $totalFiles, int $totalErrors, int $totalWarnings, int $totalFixable, bool $showSources = false, int $width = 80, bool $interactive = false, bool $toScreen = true ) {

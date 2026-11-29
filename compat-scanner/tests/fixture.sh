@@ -992,6 +992,15 @@ longline_fixture() {
 	chmod -R a+rX "$1"
 }
 
+# bigdecl_fixture <app-dir>: a php site whose gen.php declares 1,800 classes of 650-character names (a list longer than the scanner's line), beside an index.php that calls each().
+bigdecl_fixture() {
+	local h="$1/htdocs" pad
+	printf -v pad '%650s' '' && pad=${pad// /x}
+	php_file "$h/index.php" '$a = [ 1 ]; each( $a );'
+	for i in $(seq 1800); do printf 'class C%s%d {}\n' "$pad" "$i"; done | php_file "$h/gen.php" "$(cat)"
+	chmod -R a+rX "$1"
+}
+
 # userini_fixture <app-dir>: a php site with one .user.ini per line style PHP reads (plain, BOM, CR only, CRLF, a
 # section on the same line), each prepending a text file the scan doesn't read, and two setting the source encoding.
 userini_fixture() {
@@ -1497,15 +1506,6 @@ shortup_fixture() {
 	printf '<html>\n<? $x = each( $a ); ?>\n' > "$a/view.php"
 	chmod -R a+rX "$1"
 }
-# rellink_fixture <app-dir> <rels|up|project>: php_release_fixture with shared/rels -> ../releases, shared/up -> .., or htdocs a link to project/, through which nginx serves.
-rellink_fixture() {
-	php_release_fixture "$1" real
-	case $2 in
-		rels) ln -s ../releases "$1/htdocs/shared/rels" ;;
-		up) ln -s .. "$1/htdocs/shared/up" ;;
-		project) mv "$1/htdocs" "$1/project" && ln -s project "$1/htdocs" ;;
-	esac
-}
 # uiniold_fixture <app-dir> <On|prepend> [shared]: release 2 is current and release 1 left out; release 2's public/.user.ini links to release 1's (or to shared/.user.ini), which turns short tags on or prepends release 1's prepend.php.
 uiniold_fixture() {
 	local h="$1/htdocs" ini='short_open_tag = On'
@@ -1522,6 +1522,15 @@ uiniold_fixture() {
 	php_file "$h/releases/2/public/index.php" 'echo 2;'
 	printf '<html>\n<? $a = [ 1 ]; each( $a ); ?>\n' > "$h/releases/2/public/view.php"
 	chmod -R a+rX "$1"
+}
+# rellink_fixture <app-dir> <rels|up|project>: php_release_fixture with shared/rels -> ../releases, shared/up -> .., or htdocs a link to project/, through which nginx serves.
+rellink_fixture() {
+	php_release_fixture "$1" real
+	case $2 in
+		rels) ln -s ../releases "$1/htdocs/shared/rels" ;;
+		up) ln -s .. "$1/htdocs/shared/up" ;;
+		project) mv "$1/htdocs" "$1/project" && ln -s project "$1/htdocs" ;;
+	esac
 }
 # sub/.user.ini turns short tags on; page.php's `<?` block hides a `<?php` block from PHP when short tags are on, and requests outside sub/ run it with them off.
 shorthide_fixture() {
