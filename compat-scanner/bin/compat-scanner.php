@@ -1320,8 +1320,7 @@ final class Scanner {
 
 	/** `.phar` and the archive forms PHP's phar extension also opens (`.phar.tar`, `.phar.tar.gz`, `.phar.zip`, ...). */
 	/**
-	 * A `.stub` or `.tpl` under a `stubs/` or `templates/` dir of a Composer package, as Laravel's and PHPUnit's code
-	 * generators ship them: filled in and written out, never run.
+	 * A `.stub` or `.tpl` under a `stubs/` or `templates/` dir of a Composer package, as Laravel's and PHPUnit's code generators ship them: filled in and written out, never run.
 	 */
 	private function packageTemplate( string $path ): bool {
 		return preg_match( '#/vendor/[^/]+/[^/]+/(?:[^/]+/)*(?:stubs|templates)/(?:[^/]+/)*[^/]+\.(?:stub|tpl)\z#i', $path ) && $this->inPackage( $path );
@@ -1767,8 +1766,7 @@ final class Scanner {
 	}
 
 	/**
-	 * short_open_tag for a file, as PHP-FPM applies .user.ini files: the deepest one that sets it from the doc root down to
-	 * the file's directory; for a file outside the doc root, the doc root's, where the requests that load it start.
+	 * short_open_tag for a file, as PHP-FPM applies .user.ini files: the deepest one that sets it from the doc root down to the file's directory; for a file outside the doc root, the doc root's, where the requests that load it start.
 	 */
 	private function shortFor( string $path ): bool {
 		$short = $this->cfg['short_tags'];
@@ -2409,9 +2407,7 @@ final class Scanner {
 	}
 
 	/**
-	 * `php -l` with the target's PHP over a batch, then each failing file alone: PHPCompatibility misses some parse errors (`#[`
-	 * before PHP 8, an unclosed comment). Not for targets before 8.0 (none in the image), nor files with text before the tag and
-	 * no template name.
+	 * `php -l` with the target's PHP over a batch, then each failing file alone: PHPCompatibility misses some parse errors (`#[` before PHP 8, an unclosed comment). Not for targets before 8.0 (none in the image), nor files with text before the tag and no template name.
 	 *
 	 * @return array<int,array{0:int,1:string}|string> By batch key, the files that fail: [ line, message ] or a not_checked reason.
 	 */
@@ -2450,9 +2446,7 @@ final class Scanner {
 	}
 
 	/**
-	 * Whether the code beside a file in a Composer package loads it only above the target, as Symfony's polyfills load bootstrap85.php.
-	 * Every string naming it there must sit in `if ( <version test> ) { [return] require __DIR__ . '/name'; }`, the test
-	 * holding only above the target; a code file beside it that can't be read may name it too.
+	 * Whether the code beside a file in a Composer package loads it only above the target, as Symfony's polyfills load bootstrap85.php. Every string naming it there must sit in `if ( <version test> ) { [return] require __DIR__ . '/name'; }`, the test holding only above the target; a code file beside it that can't be read may name it too.
 	 */
 	private function loadedOnlyAbove( string $real, string $path ): bool {
 		// App code may load it from anywhere; a package is loaded through its own files.
@@ -3040,8 +3034,7 @@ function mount_path( string $path, string $what ): string {
 }
 
 /**
- * An install's version: exactly one `$wp_version = '…';` or `"…"` line holding a plain version of at most 64 characters
- * (EE prints it as given), else '' (unknown), as when version.php resolves outside the roots (null).
+ * An install's version: exactly one `$wp_version = '…';` or `"…"` line holding a plain version of at most 64 characters (EE prints it as given), else '' (unknown), as when version.php resolves outside the roots (null).
  */
 function wp_version( ?string $file, callable $tick ): string {
 	$fh = null === $file ? null : open_regular( $file );

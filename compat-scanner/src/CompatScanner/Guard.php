@@ -1,7 +1,6 @@
 <?php
 /**
- * The strict guard grammar the scanner's sniffs and its report share: which if/elseif/else blocks run only where a
- * name exists or is missing, or only on some PHP versions. Anything the grammar doesn't name is no guard.
+ * The strict guard grammar the scanner's sniffs and its report share: which if/elseif/else blocks run only where a name exists or is missing, or only on some PHP versions. Anything the grammar doesn't name is no guard.
  */
 
 namespace CompatScanner;
@@ -16,8 +15,7 @@ final class Guard {
 	const TOP = PHP_INT_MAX;
 
 	/**
-	 * The PHP_VERSION_ID range [from, to) where a version test holds, from the text of its tokens (no whitespace or comments):
-	 * `PHP_VERSION_ID <op> N` either way round with N a plain decimal, or `version_compare( PHP_VERSION, 'X.Y[.Z]', '<' | 'lt' | '>=' | 'ge' )`.
+	 * The PHP_VERSION_ID range [from, to) where a version test holds, from the text of its tokens (no whitespace or comments): `PHP_VERSION_ID <op> N` either way round with N a plain decimal, or `version_compare( PHP_VERSION, 'X.Y[.Z]', '<' | 'lt' | '>=' | 'ge' )`.
 	 *
 	 * @return int[]|null
 	 */
@@ -50,8 +48,7 @@ final class Guard {
 	}
 
 	/**
-	 * Whether a block enclosing $ptr runs only where $inIf accepts an `&&` operand of its if or elseif, or is the else
-	 * of an if with a `||` operand $inElse accepts.
+	 * Whether a block enclosing $ptr runs only where $inIf accepts an `&&` operand of its if or elseif, or is the else of an if with a `||` operand $inElse accepts.
 	 */
 	public static function encloses( File $file, int $ptr, callable $inIf, callable $inElse ): bool {
 		$tokens = $file->getTokens();
@@ -81,8 +78,7 @@ final class Guard {
 	}
 
 	/**
-	 * The top-level operands of the condition of the if or elseif at $ptr, each without parentheses around it; null when
-	 * it isn't one or another top-level logical operator joins them.
+	 * The top-level operands of the condition of the if or elseif at $ptr, each without parentheses around it; null when it isn't one or another top-level logical operator joins them.
 	 *
 	 * @return array<int,int[]>|null
 	 */
@@ -135,8 +131,7 @@ final class Guard {
 	}
 
 	/**
-	 * Whether an operand checks for the name with one of $checks: true for exactly `check( 'name' )`, false for its
-	 * negation (`! check()`, `false === check()`, `check() === false`), null otherwise.
+	 * Whether an operand checks for the name with one of $checks: true for exactly `check( 'name' )`, false for its negation (`! check()`, `false === check()`, `check() === false`), null otherwise.
 	 */
 	public static function checks( File $file, array $op, array $checks, string $name ): ?bool {
 		$tokens = $file->getTokens();

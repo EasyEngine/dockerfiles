@@ -1,8 +1,6 @@
 <?php
 /**
- * PHPCS report: per file a header {"f":<base64 name>,"n":<messages>,"u":<1 when PHPCS couldn't process it>,"d":[<classes it declares on the target>]},
- * then one line per message, [line, column, type, source, message(, lowercase class of a new class or interface)], so the
- * entrypoint streams it without holding a file's findings. Clean files get a header too, so it knows which files PHPCS finished.
+ * PHPCS report: per file a header {"f":<base64 name>,"n":<messages>,"u":<1 when PHPCS couldn't process it>,"d":[<classes it declares on the target>]}, then one line per message, [line, column, type, source, message(, lowercase class of a new class or interface)], so the entrypoint streams it without holding a file's findings. Clean files get a header too, so it knows which files PHPCS finished.
  */
 
 namespace EasyEngine\CompatScanner;
@@ -95,8 +93,7 @@ class LinesReport implements Report {
 	}
 
 	/**
-	 * The check that sees the name a finding of this source is about, and the name from the source (lowercase; null for an
-	 * extension); [ null, null ] when it isn't one GUARDED names.
+	 * The check that sees the name a finding of this source is about, and the name from the source (lowercase; null for an extension); [ null, null ] when it isn't one GUARDED names.
 	 */
 	private function named( string $source ): array {
 		foreach ( self::GUARDED as $prefix => $check ) {
@@ -132,9 +129,7 @@ class LinesReport implements Report {
 	}
 
 	/**
-	 * Lowercase full names of the classes, interfaces, traits and enums the file declares where the declaration runs on
-	 * the target: at file scope, or only in if blocks each of whose `&&` operands holds there (a version test, or a
-	 * negated class_exists() or interface_exists() on that name).
+	 * Lowercase full names of the classes, interfaces, traits and enums the file declares where the declaration runs on the target: at file scope, or only in if blocks each of whose `&&` operands holds there (a version test, or a negated class_exists() or interface_exists() on that name).
 	 *
 	 * @return string[]
 	 */

@@ -1,8 +1,6 @@
 <?php
 /**
- * Marks a file that runs nothing on the target: past its namespace, use and declare statements, only if blocks whose
- * condition starts with a version test that holds only below it. Symfony's polyfill stubs are such files
- * (`if ( \PHP_VERSION_ID < 80200 ) { … }`); LinesReport drops their findings.
+ * Marks a file that runs nothing on the target: past its namespace, use and declare statements, only if blocks whose condition starts with a version test that holds only below it. Symfony's polyfill stubs are such files (`if ( \PHP_VERSION_ID < 80200 ) { … }`); LinesReport drops their findings.
  */
 
 namespace CompatScanner\Sniffs\Files;

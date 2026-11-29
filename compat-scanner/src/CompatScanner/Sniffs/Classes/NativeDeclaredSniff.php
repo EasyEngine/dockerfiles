@@ -37,8 +37,7 @@ class NativeDeclaredSniff extends NativeFunctionSniff {
 	}
 
 	/**
-	 * PHP declares a class when its declaration runs, so a file-scope statement `if ( <exists> ) { return; }` before it is a
-	 * guard: the if a statement of its own, its block nothing but the return, and no goto in the file to jump past it.
+	 * PHP declares a class when its declaration runs, so a file-scope statement `if ( <exists> ) { return; }` before it is a guard: the if a statement of its own, its block nothing but the return, and no goto in the file to jump past it.
 	 */
 	protected function returnsBefore( File $phpcsFile, int $stackPtr, array $native ): bool {
 		$tokens = $phpcsFile->getTokens();

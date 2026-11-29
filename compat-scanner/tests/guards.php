@@ -72,6 +72,7 @@ $rows = [
 	[ 'f-callable', 'ok', 'reported', "if ( ! is_callable( 'array_first' ) ) { " . F . ' }' ],
 	[ 'f-ver-sep-ok', 'ok', 'reported', 'if ( PHP_VERSION_ID < 80_500 ) { ' . F . ' }' ],
 	[ 'f-ver-octal', 'ok', 'reported', 'if ( PHP_VERSION_ID < 0235164 ) { ' . F . ' }' ],
+	[ 'f-vc-named', 'ok', 'reported', "if ( version_compare( PHP_VERSION, '8.5', operator: '<' ) ) { " . F . ' }' ],
 	// Classes: an enclosing check, the else of the reverse check, or an early return in the file.
 	[ 'c-not', 'ok', 'quiet', "if ( ! class_exists( 'NoDiscard' ) ) { " . C . ' }' ],
 	[ 'c-not-noload', 'ok', 'quiet', "if ( ! class_exists( 'NoDiscard', false ) ) { " . C . ' }' ],
