@@ -1057,8 +1057,10 @@ history_fixture() {
 
 # native_fixture <app-dir>: global functions named like ones PHP added in 8.4, 8.5 and 8.6, unguarded, guarded by
 # function_exists() on their name, in a namespace or as a method, or in a block that guards nothing (a braced global
-# namespace, try, if ( true ), an include guard, a check on another name, another function's body); and declarations fatal on every version (a built-in, a function declared twice), also after
-# one of a function PHP added in 8.4.
+# namespace, try, if ( true ), an include guard, a check on another name, another function's body); classes and
+# interfaces named like ones PHP added in 8.1, 8.3 and 8.5, unguarded, guarded by the check that sees them or a
+# PHP_VERSION_ID bound below them, by the wrong check or a bound above, or in a namespace; and declarations fatal on
+# every version (a built-in, a function declared twice), also after one of a function PHP added in 8.4.
 native_fixture() {
 	local p="$1/htdocs/wp-content/plugins/p"
 	wp_core "$1/htdocs" 6.8.3
@@ -1108,6 +1110,29 @@ function p_twice() {}'
 	php_file "$p/other.php" 'if ( ! function_exists( "array_first" ) ) {
 	function array_last( $a ) { return null; }
 }'
+	php_file "$p/override.php" 'class Override {}'
+	php_file "$p/overrideguard.php" "if ( ! class_exists( 'Override' ) ) {
+	final class Override {}
+}"
+	php_file "$p/stub.php" 'if ( \PHP_VERSION_ID < 80300 ) {
+	final class Override {}
+}'
+	php_file "$p/stublate.php" 'if ( PHP_VERSION_ID < 80400 ) {
+	final class Override {}
+}'
+	php_file "$p/nodiscard.php" 'final class NoDiscard {}'
+	php_file "$p/nodiscardguard.php" 'if ( ! class_exists( "NoDiscard", false ) ) {
+	final class NoDiscard {}
+}'
+	php_file "$p/nsclass.php" 'namespace P;
+class Override {}
+final class NoDiscard {}'
+	php_file "$p/unitenum.php" "if ( ! class_exists( 'UnitEnum' ) ) {
+	interface UnitEnum {}
+}"
+	php_file "$p/backedenum.php" "if ( ! interface_exists( 'BackedEnum' ) ) {
+	interface BackedEnum {}
+}"
 	php_file "$p/poly.php" 'function array_find( $a, $f ) { return null; }
 function str_contains( $h, $n ) { return false; }'
 	php_file "$p/polytwice.php" 'function array_find( $a, $f ) { return null; }

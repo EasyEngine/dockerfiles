@@ -998,12 +998,15 @@ eq( $li['not_checked'] ?? null, $templates, 'lint: a template with text before i
 $lint     = 'CompatScanner.Syntax.ParseError';
 $sniff    = 'CompatScanner.Functions.NativeDeclared.Found';
 $always   = [ "poly.php:$lint", "polytwice.php:$lint", "strlen.php:$lint", "twice.php:$lint" ];
+$csniff   = 'CompatScanner.Classes.NativeDeclared.Found';
+$class83  = [ "override.php:$csniff", "stublate.php:$csniff", "unitenum.php:$csniff" ];
+$class85  = array_merge( $class83, [ "nodiscard.php:$csniff" ] );
 $no_guard = [ "defined.php:$sniff", "iftrue.php:$sniff", "nested.php:$sniff", "nsbrace.php:$sniff", "other.php:$sniff", "try.php:$sniff" ];
 $by_ver   = [
-	'8.3' => $always,
-	'8.4' => array_merge( [ "find.php:$lint", "legacy.php:$lint" ], $always ),
-	'8.5' => array_merge( [ "find.php:$lint", "first.php:$sniff", "legacy.php:$lint" ], $always, $no_guard ),
-	'8.6' => array_merge( [ "clamp.php:$sniff", "find.php:$lint", "first.php:$sniff", "legacy.php:$lint" ], $always, $no_guard ),
+	'8.3' => array_merge( $always, $class83 ),
+	'8.4' => array_merge( [ "find.php:$lint", "legacy.php:$lint" ], $always, $class83 ),
+	'8.5' => array_merge( [ "find.php:$lint", "first.php:$sniff", "legacy.php:$lint" ], $always, $no_guard, $class85 ),
+	'8.6' => array_merge( [ "clamp.php:$sniff", "find.php:$lint", "first.php:$sniff", "legacy.php:$lint" ], $always, $no_guard, $class85 ),
 ];
 foreach ( $by_ver as $v => $want ) {
 	sort( $want );
