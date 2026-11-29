@@ -1,6 +1,6 @@
 <?php
 /**
- * PHPCS report: per file a header {"f":<base64 name>,"n":<messages>,"u":<1 when PHPCS couldn't process it>,"d":[<classes it declares on the target>]}, then one line per message, [line, column, type, source, message(, lowercase class of a new class or interface)], so the entrypoint streams it without holding a file's findings. Clean files get a header too, so it knows which files PHPCS finished.
+ * PHPCS report: per file a header {"f":<base64 name>,"n":<messages>,"u":<1 when PHPCS couldn't process it>,"d":[<"class <name>" or "interface <name>" it declares on the target>]}, then one line per message, [line, column, type, source, message(, "class <name>" or "interface <name>" of a new one)], so the entrypoint streams it without holding a file's findings. Clean files get a header too, so it knows which files PHPCS finished.
  */
 
 namespace EasyEngine\CompatScanner;
@@ -51,8 +51,11 @@ class LinesReport implements Report {
 						$at  = $at ?? $this->positions( $phpcsFile );
 						$ptr = $at[ "$line:$column" ] ?? null;
 						// The message names a namespaced class in full; the source mangles its `\`.
-						if ( preg_match( '/\.New(?:Classes|Interfaces)\./', $message['source'] ) && preg_match( '/^The built-in (?:class|interface) \\\\?(\S+) is /', $message['message'], $c ) ) {
-							$name = strtolower( $c[1] );
+						if ( preg_match( '/\.New(Class|Interface)es\./', $message['source'], $kind ) ) {
+							if ( preg_match( '/^The built-in (?:class|interface) \\\\?(\S+) is /', $message['message'], $c ) ) {
+								$name = strtolower( $c[1] );
+							}
+							$message['class'] = strtolower( $kind[1] ) . " $name";
 						}
 						// An extension's finding names its prefix; the function is the token it is on.
 						$name = $name ?? ( null === $ptr ? '' : ltrim( $phpcsFile->getTokens()[ $ptr ]['content'], '\\' ) );
@@ -60,9 +63,6 @@ class LinesReport implements Report {
 						$checks = preg_match( '/Deprecated\z/', $message['source'] ) ? [] : [ $check ];
 						if ( null !== $ptr && $this->guarded( $phpcsFile, $ptr, $checks, $name ) ) {
 							continue;
-						}
-						if ( preg_match( '/\.New(?:Classes|Interfaces)\./', $message['source'] ) ) {
-							$message['class'] = $name;
 						}
 					}
 					$count++;
@@ -132,7 +132,7 @@ class LinesReport implements Report {
 	}
 
 	/**
-	 * Lowercase full names of the classes, interfaces, traits and enums the file declares where the declaration runs on the target: at file scope, or only in if blocks each of whose `&&` operands holds there (a version test, or a negated class_exists() or interface_exists() on that name).
+	 * The classes (enums too) and interfaces the file declares where the declaration runs on the target, as "class <lowercase full name>" or "interface <…>": at file scope, or only in if blocks each of whose `&&` operands holds there (a version test, or a negated class_exists() or interface_exists() on that name).
 	 *
 	 * @return string[]
 	 */
@@ -140,7 +140,8 @@ class LinesReport implements Report {
 		$tokens = $phpcsFile->getTokens();
 		$names  = [];
 		foreach ( $tokens as $ptr => $token ) {
-			if ( ! in_array( $token['code'], [ T_CLASS, T_INTERFACE, T_TRAIT, T_ENUM ], true ) ) {
+			// A trait can't stand in for a new class: `new` or `extends` on it is fatal.
+			if ( ! in_array( $token['code'], [ T_CLASS, T_INTERFACE, T_ENUM ], true ) ) {
 				continue;
 			}
 			$name = (string) $phpcsFile->getDeclarationName( $ptr );
@@ -151,7 +152,7 @@ class LinesReport implements Report {
 				$runs = $runs && ( T_NAMESPACE === $tokens[ $block ]['code'] || $this->holds( $phpcsFile, $block, $full ) );
 			}
 			if ( $runs ) {
-				$names[] = strtolower( $full );
+				$names[] = ( T_INTERFACE === $token['code'] ? 'interface ' : 'class ' ) . strtolower( $full );
 			}
 		}
 		return $names;

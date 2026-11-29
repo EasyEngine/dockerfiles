@@ -65,6 +65,9 @@ $rows = [
 	[ 's-exists', '7.4', 'ok', 'quiet', "if ( interface_exists( 'Stringable' ) ) { class P_T implements Stringable { public function __toString() { return ''; } } }" ],
 	// WeakMap is new in 8.0; X::class names the class of its namespace.
 	[ 'w-ns', '7.4', 'fatal', 'reported', "namespace P;\nclass WeakMap {}\nif ( class_exists( WeakMap::class ) ) { new \\WeakMap(); }" ],
+	// A site's trait or interface of a new class's name doesn't stand in for it.
+	[ 'v-trait', '7.4', 'fatal', 'reported', "trait ValueError {}\nthrow new ValueError();" ],
+	[ 'v-interface', '7.4', 'fatal', 'reported', "interface UnhandledMatchError {}\nthrow new UnhandledMatchError();" ],
 	// get_magic_quotes_gpc() is deprecated in 7.4: it exists, so only a version test keeps the deprecation away.
 	[ 'q-exists', '7.4', 'deprecated', 'reported', "if ( function_exists( 'get_magic_quotes_gpc' ) ) { get_magic_quotes_gpc(); }" ],
 	[ 'q-ver', '7.4', 'ok', 'quiet', 'if ( PHP_VERSION_ID < 70400 ) { get_magic_quotes_gpc(); }' ],

@@ -165,7 +165,7 @@ final class Scanner {
 	private $shortIni = [];
 	/** @var bool short_open_tag of the files PHPCS and the lint check now. */
 	private $short = false;
-	/** @var array<string,bool> Lowercase global classes the scanned files declare where that runs on the target. */
+	/** @var array<string,bool> The classes and interfaces the scanned files declare where that runs on the target, keyed as the PHPCS report names them. */
 	private $declared = [];
 	/** @var array<string,array> loadsIn() of each directory read, by path. */
 	private $loads = [];
