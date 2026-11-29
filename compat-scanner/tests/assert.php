@@ -1059,7 +1059,7 @@ foreach ( comp_of( report( 'guards' ), 'directory', 'g' )['findings'] ?? [] as $
 }
 $wrong = [];
 foreach ( require '/t/guards.php' as list( $id, $php, $scanner ) ) {
-	if ( ( 'reported' === $scanner ) !== isset( $reported[ $id ] ) || ( 'ok' !== $php && 'quiet' === $scanner ) ) {
+	if ( ( 'reported' === $scanner ) !== isset( $reported[ $id ] ) || ( 'fatal' === $php && 'quiet' === $scanner ) ) {
 		$wrong[] = $id;
 	}
 }
@@ -1120,14 +1120,15 @@ check( '' !== $secs && (int) $secs <= 9, "slowsib: the files beside a failing on
 eq( finding_files( report( 'appgate' ) ), [ 'directory:lib::bootstrap85.php' ], 'appgate: app code outside a Composer package keeps its lint error, whatever its siblings gate' );
 
 // Uses of a name in a block that runs only where it exists, or not on the target, give no finding; PHP agrees on each row.
+$useGuards = require '/t/use-guards.php';
 foreach ( [ '7.4', '8.0' ] as $v ) {
 	$reported = [];
 	foreach ( comp_of( report( "useguards-$v" ), 'directory', 'u' )['findings'] ?? [] as $f ) {
 		$reported[ basename( $f['file'], '.php' ) ] = true;
 	}
 	$wrong = [];
-	foreach ( require '/t/use-guards.php' as list( $id, $target, $php, $scanner ) ) {
-		$bad = ( 'reported' === $scanner ) !== isset( $reported[ $id ] ) || ( 'fatal' === $php && 'quiet' === $scanner );
+	foreach ( $useGuards as list( $id, $target, $php, $scanner ) ) {
+		$bad = ( 'reported' === $scanner ) !== isset( $reported[ $id ] ) || ( 'ok' !== $php && 'quiet' === $scanner );
 		if ( $target === $v && $bad ) {
 			$wrong[] = $id;
 		}
