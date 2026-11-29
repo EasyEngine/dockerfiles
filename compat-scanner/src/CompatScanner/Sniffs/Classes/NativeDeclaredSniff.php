@@ -1,7 +1,7 @@
 <?php
 /**
  * A global class, enum or interface named like one PHP has in the target, declared unguarded: fatal there ("Cannot declare class").
- * Guards are those of functions, and a file-scope `if` that holds where the native exists and returns before the declaration.
+ * Guards are those of functions, and a file-scope `if` that holds where the native exists, or on all of the target, and returns before the declaration.
  */
 
 namespace CompatScanner\Sniffs\Classes;

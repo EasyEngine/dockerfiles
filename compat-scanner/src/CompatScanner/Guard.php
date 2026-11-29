@@ -52,6 +52,16 @@ final class Guard {
 		return [ $id, $id + 100 ];
 	}
 
+	/** Whether a block that runs where the range holds never runs on the target. */
+	public static function misses( array $range, array $target ): bool {
+		return $range[1] <= $target[0] || $range[0] >= $target[1];
+	}
+
+	/** Whether the range holds on every version of the target. */
+	public static function covers( array $range, array $target ): bool {
+		return $range[0] <= $target[0] && $range[1] >= $target[1];
+	}
+
 	/**
 	 * Whether a block enclosing $ptr, within its innermost function or class and with no goto label in it, runs only where $inIf accepts an `&&` operand of its if or elseif, or is the else of an if with a `||` operand $inElse accepts.
 	 */
@@ -147,6 +157,7 @@ final class Guard {
 		$other  = array_merge( $other, [ T_LOGICAL_XOR, T_INLINE_THEN, T_COALESCE ], $looser, array_keys( Tokens::ASSIGNMENT_TOKENS ) );
 
 		$operands = [ [] ];
+		$inside   = -1;
 		for ( $i = $open + 1; $i < $tokens[ $ptr ]['parenthesis_closer']; $i++ ) {
 			$code = $tokens[ $i ]['code'];
 			if ( isset( Tokens::EMPTY_TOKENS[ $code ] ) ) {
@@ -161,7 +172,6 @@ final class Guard {
 				return null;
 			}
 			if ( $top && in_array( $code, $join, true ) ) {
-		$inside   = -1;
 				$operands[] = [];
 				continue;
 			}

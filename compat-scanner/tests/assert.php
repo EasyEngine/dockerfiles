@@ -1052,21 +1052,25 @@ foreach ( [ 'lintnames' => $ln_reserved, 'lintnames-80' => [] ] as $name => $res
 $tw = comp_of( report( 'lintnames' ), 'other', '' )['findings'] ?? [];
 eq( end( $tw )['message'] ?? null, 'Fatal error: Cannot redeclare function p_tw() (previously declared in /var/www/htdocs/tw.php:2)', 'lintnames: the lint message keeps the earlier declaration\'s place' );
 
-// Each guard shape at 8.5: reported exactly as the table says, never quiet where PHP fails, and PHP 8.5.0 agrees.
-$reported = [];
-foreach ( comp_of( report( 'guards' ), 'directory', 'g' )['findings'] ?? [] as $f ) {
-	if ( preg_match( '/^CompatScanner\.(?:(?:Functions|Classes)\.NativeDeclared\.|Syntax\.ParseError\z)/', $f['source'] ) ) {
-		$reported[ basename( $f['file'], '.php' ) ] = true;
+// Each guard shape per target: reported exactly as the table says, never quiet where PHP fails, and PHP agrees.
+$guards = require '/t/guards.php';
+foreach ( [ '8.2', '8.3', '8.4', '8.5', '8.6' ] as $v ) {
+	$reported = [];
+	foreach ( comp_of( report( "guards-$v" ), 'directory', 'g' )['findings'] ?? [] as $f ) {
+		if ( preg_match( '/^CompatScanner\.(?:(?:Functions|Classes)\.NativeDeclared\.|Syntax\.ParseError\z)/', $f['source'] ) ) {
+			$reported[ basename( $f['file'], '.php' ) ] = true;
+		}
 	}
-}
-$wrong = [];
-foreach ( require '/t/guards.php' as list( $id, $php, $scanner ) ) {
-	if ( ( 'reported' === $scanner ) !== isset( $reported[ $id ] ) || ( 'fatal' === $php && 'quiet' === $scanner ) ) {
-		$wrong[] = $id;
+	$wrong = [];
+	foreach ( $guards as list( $id, $target, $php, $scanner ) ) {
+		$bad = ( 'reported' === $scanner ) !== isset( $reported[ $id ] ) || ( 'fatal' === $php && 'quiet' === $scanner );
+		if ( $target === $v && $bad ) {
+			$wrong[] = $id;
+		}
 	}
+	eq( [ $wrong, report( "guards-$v" )['not_checked'] ?? null ], [ [], [] ], "guards-$v: each shape reported exactly as tests/guards.php says" );
+	eq( trim( raw( "guards-$v.truth" ) ), 'checked', "guards-$v: PHP $v runs exactly the shapes tests/guards.php says it runs" );
 }
-eq( [ $wrong, report( 'guards' )['not_checked'] ?? null ], [ [], [] ], 'guards: each shape reported exactly as tests/guards.php says' );
-eq( trim( raw( 'guards.truth' ) ), 'checked', 'guards: PHP 8.5.0 runs exactly the shapes tests/guards.php says it runs' );
 
 // PHP 8.0's names from 8.0 on, the date extension's 8.3 classes from 8.3.
 $nt80 = [ 'other:::attribute.php', 'other:::contains.php', 'other:::starts.php', 'other:::stringable.php', 'other:::valueerror.php' ];
@@ -1228,10 +1232,6 @@ foreach ( [ 'rels' => [ 'rels/', '/var/www/htdocs' ], 'up' => [ 'up/', '/var/www
 // A documented limit: short tags on for the whole scan check page.php without the block they hide.
 eq( counts( 'shorthide' ), [ 'ok', true, 0, 1, 0 ], 'shorthide: a `<?` block that hides a `<?php` block with short tags on goes unreported (known limit)' );
 foreach ( [ 'shortiniwp-flat', 'shortiniwp-release' ] as $name ) {
-	eq( finding_files( report( $name ) ), [ 'plugin:p::view.php' ], "$name: a WordPress root's .user.ini turns short tags on for its plugins" );
-}
-eq( finding_files( report( 'shortini-locked' ) ), [], 'shortini-locked: a pool that locks the setting overrides every .user.ini' );
-
 $ui = [ nc( 'directory', 'current', null, 'public/.user.ini', 'unreadable' ) ];
 $pp = [ nc( 'other', '', null, '/var/www/htdocs/releases/1/prepend.php', 'unreadable' ) ];
 $uo = [
@@ -1245,6 +1245,10 @@ foreach ( $uo as $row => $want ) {
 	$got = [ field( $r, 'safe_to_upgrade' ), finding_files( $r ), $r['not_checked'] ?? null ];
 	eq( $got, $want, "uiniold-$row: a live .user.ini linked into a left-out old release is unreadable; linked from shared/, it is read" );
 }
+	eq( finding_files( report( $name ) ), [ 'plugin:p::view.php' ], "$name: a WordPress root's .user.ini turns short tags on for its plugins" );
+}
+eq( finding_files( report( 'shortini-locked' ) ), [], 'shortini-locked: a pool that locks the setting overrides every .user.ini' );
+
 eq( counts( 'burst' ), [ 'ok', false, 2, 402, 0 ], 'burst: a lint per file, one after another, stays within a pids limit of 8' );
 tool_error( 'slowlint', 'timed out after 2 s at htdocs/big.tpl', 1 );
 eq( counts( 'dirlinks' ), [ 'ok', true, 0, 1, 0 ], 'dirlinks: 12,000 directory links with no .user.ini setting to test finish within 10 s' );

@@ -449,15 +449,17 @@ lintnames_fixture "$WORK/lintnames"
 scan lintnames "$WORK/lintnames" php /var/www/htdocs 8.4 600
 scan lintnames-80 "$WORK/lintnames" php /var/www/htdocs 8.0 600
 
-# Guard shapes (tests/guards.php), one file each, at 8.5; PHP 8.5.0 itself says which of them run.
-mkdir -p "$WORK/guards/htdocs/g"
-docker run --rm --network none --user "$(id -u):$(id -g)" --mount "type=bind,src=$WORK/guards/htdocs/g,dst=/g" \
-	--mount "type=bind,src=$HERE/guards.php,dst=/t/guards.php,readonly" --entrypoint php "$IMAGE" /t/guards.php write /g
-chmod -R a+rX "$WORK/guards"
-scan guards "$WORK/guards" php /var/www/htdocs 8.5 600
+# Guard shapes (tests/guards.php), one file each, per target; PHP itself (8.5.0 for 8.5) says which of them run.
 docker pull -q php:8.5.0-cli > /dev/null
-docker run --rm --network none --mount "type=bind,src=$HERE/guards.php,dst=/t/guards.php,readonly" \
-	php:8.5.0-cli php /t/guards.php truth > "$RES/guards.truth" 2>&1 || true
+for v in 8.2 8.3 8.4 8.5 8.6; do
+	mkdir -p "$WORK/guards-$v/htdocs/g"
+	docker run --rm --network none --user "$(id -u):$(id -g)" --mount "type=bind,src=$WORK/guards-$v/htdocs/g,dst=/g" \
+		--mount "type=bind,src=$HERE/guards.php,dst=/t/guards.php,readonly" --entrypoint php "$IMAGE" /t/guards.php write /g "$v"
+	chmod -R a+rX "$WORK/guards-$v"
+	scan "guards-$v" "$WORK/guards-$v" php /var/www/htdocs "$v" 600
+	docker run --rm --network none --mount "type=bind,src=$HERE/guards.php,dst=/t/guards.php,readonly" \
+		"php:$( [ "$v" = 8.5 ] && echo 8.5.0 || echo "$v" )-cli" php /t/guards.php truth "$v" > "$RES/guards-$v.truth" 2>&1 || true
+done
 
 # Uses of names PHPCompatibility flags, guarded or not (tests/use-guards.php); PHP itself says which of them run.
 for v in 7.4 8.0; do
@@ -555,14 +557,14 @@ shorthide_fixture "$WORK/shorthide"
 scan shorthide "$WORK/shorthide" php /var/www/htdocs 8.0 600
 for v in flat release; do shortiniwp_fixture "$WORK/shortiniwp-$v" "$v"; done
 scan shortiniwp-flat "$WORK/shortiniwp-flat" wp /var/www/htdocs 8.0 600 -e COMPAT_WP_SUPPORTED=6.8
-scan shortiniwp-release "$WORK/shortiniwp-release" wp /var/www/htdocs/current 8.0 600 -e COMPAT_WP_SUPPORTED=6.8
-
 # A .user.ini in the live release linked into the left-out old release, and the same settings linked from shared/.
 for row in on:On prepend:prepend on-shared:On:shared prepend-shared:prepend:shared; do
 	IFS=: read -r name how shared <<< "$row"
 	uiniold_fixture "$WORK/uiniold-$name" "$how" "$shared"
 	scan "uiniold-$name" "$WORK/uiniold-$name" php /var/www/htdocs/current/public 8.0 600
 done
+scan shortiniwp-release "$WORK/shortiniwp-release" wp /var/www/htdocs/current 8.0 600 -e COMPAT_WP_SUPPORTED=6.8
+
 # Quick runs one after another (a lint per file) stay within a small pids limit; a lint the deadline ends is a timeout.
 burst_fixture "$WORK/burst"
 scan burst "$WORK/burst" php /var/www/htdocs 8.4 600 --pids-limit 8

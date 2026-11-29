@@ -145,10 +145,10 @@ class LinesReport implements Report {
 	private function guarded( File $phpcsFile, int $ptr, array $checks, string $name ): bool {
 		$target = $this->target;
 		$inIf   = static function ( $op ) use ( $phpcsFile, $checks, $name, $target ) {
-			return Guard::tests( $phpcsFile, $op, $checks, $name, true, static fn ( $r ) => $r[1] <= $target[0] || $r[0] >= $target[1] );
+			return Guard::tests( $phpcsFile, $op, $checks, $name, true, static fn ( $r ) => Guard::misses( $r, $target ) );
 		};
 		$inElse = static function ( $op ) use ( $phpcsFile, $checks, $name, $target ) {
-			return Guard::tests( $phpcsFile, $op, $checks, $name, false, static fn ( $r ) => $r[0] <= $target[0] && $r[1] >= $target[1] );
+			return Guard::tests( $phpcsFile, $op, $checks, $name, false, static fn ( $r ) => Guard::covers( $r, $target ) );
 		};
 		return Guard::encloses( $phpcsFile, $ptr, $inIf, $inElse );
 	}
@@ -196,7 +196,7 @@ class LinesReport implements Report {
 	private function holds( File $phpcsFile, int $ptr, string $name ): bool {
 		$ops    = T_IF === $phpcsFile->getTokens()[ $ptr ]['code'] ? Guard::operands( $phpcsFile, $ptr, false ) : null;
 		$target = $this->target;
-		$covers = static fn ( $r ) => $r[0] <= $target[0] && $r[1] >= $target[1];
+		$covers = static fn ( $r ) => Guard::covers( $r, $target );
 		foreach ( (array) $ops as $op ) {
 			if ( ! Guard::tests( $phpcsFile, $op, [ 'class_exists', 'interface_exists' ], $name, false, $covers ) ) {
 				return false;
