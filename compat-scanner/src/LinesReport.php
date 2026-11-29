@@ -8,6 +8,7 @@ namespace EasyEngine\CompatScanner;
 use CompatScanner\Guard;
 use PHP_CodeSniffer\Files\File;
 use PHP_CodeSniffer\Reports\Report;
+use PHP_CodeSniffer\Util\Tokens;
 use PHPCSUtils\BackCompat\Helper;
 use PHPCSUtils\Utils\Namespaces;
 
@@ -63,6 +64,11 @@ class LinesReport implements Report {
 						$name = $name ?? ( null === $ptr ? '' : ltrim( $phpcsFile->getTokens()[ $ptr ]['content'], '\\' ) );
 						// A deprecated name still exists on the target, so only a version test keeps its warning from firing.
 						$checks = preg_match( '/Deprecated\z/', $message['source'] ) ? [] : [ $check ];
+						$decl   = 'defined' === $check && null !== $ptr ? $this->declaredWith( $phpcsFile, $ptr ) : null;
+						// A parameter default runs only in calls, and the function exists only where its version test holds.
+						if ( null !== $decl && $this->guarded( $phpcsFile, $decl, [], $name ) ) {
+							continue;
+						}
 						if ( null !== $ptr && $this->guarded( $phpcsFile, $ptr, $checks, $name ) ) {
 							continue;
 						}
@@ -131,6 +137,18 @@ class LinesReport implements Report {
 			return Guard::tests( $phpcsFile, $op, $checks, $name, false, static fn ( $r ) => $r[0] <= $target[0] && $r[1] >= $target[1] );
 		};
 		return Guard::encloses( $phpcsFile, $ptr, $inIf, $inElse );
+	}
+
+	/** The named function (no method, closure or arrow function) whose parameter list holds $ptr, or null. */
+	private function declaredWith( File $phpcsFile, int $ptr ): ?int {
+		$tokens = $phpcsFile->getTokens();
+		foreach ( $tokens[ $ptr ]['nested_parenthesis'] ?? [] as $open => $close ) {
+			$fn = $tokens[ $open ]['parenthesis_owner'] ?? null;
+			if ( null !== $fn && T_FUNCTION === $tokens[ $fn ]['code'] && ! isset( Tokens::OO_SCOPE_TOKENS[ end( $tokens[ $fn ]['conditions'] ) ] ) ) {
+				return $fn;
+			}
+		}
+		return null;
 	}
 
 	/**

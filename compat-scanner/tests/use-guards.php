@@ -91,6 +91,12 @@ $rows = [
 	[ 'k-exists', '8.0', 'ok', 'reported', "if ( function_exists( 'mcrypt_create_iv' ) ) { \$v = MCRYPT_DEV_URANDOM; }" ],
 	[ 'k-fn-body', '8.0', 'fatal', 'reported', "if ( defined( '" . I . "' ) ) { function p_kb() { return " . I . "; } }\np_kb();" ],
 	[ 'k-fn-default', '8.0', 'fatal', 'reported', "if ( defined( '" . I . "' ) ) { function p_kd( \$v = " . I . " ) { return \$v; } }\np_kd();" ],
+	// A default of a function declared only below the target runs only in a call that can't happen there.
+	[ 'k-default-ver', '8.0', 'ok', 'quiet', "if ( PHP_VERSION_ID < 70400 ) { function p_ka( \$v = " . I . ' ) { return $v; } }' ],
+	[ 'k-default-ver-high', '8.0', 'fatal', 'reported', "if ( PHP_VERSION_ID < 80100 ) { function p_kh( \$v = " . I . " ) { return \$v; } }\np_kh();" ],
+	[ 'k-body-ver', '8.0', 'ok', 'reported', 'if ( PHP_VERSION_ID < 70400 ) { function p_kc() { return ' . I . '; } }' ],
+	[ 'k-default-method', '8.0', 'ok', 'reported', "if ( PHP_VERSION_ID < 70400 ) { class P_KM { function m( \$v = " . I . ' ) {} } }' ],
+	[ 'k-default-closure', '8.0', 'ok', 'reported', "if ( PHP_VERSION_ID < 70400 ) { \$f = function ( \$v = " . I . ' ) {}; }' ],
 	// mcrypt_create_iv() stays reported; only the constant defined() names is guarded.
 	[ 'k-mcrypt', '8.0', 'ok', 'reported', "if ( defined( 'MCRYPT_DEV_URANDOM' ) ) { mcrypt_create_iv( 16, MCRYPT_DEV_URANDOM ); }" ],
 	// Only deprecated in 7.4: it exists, so defined() doesn't keep its warning away.
