@@ -37,6 +37,11 @@ $rows = [
 	[ 'e-wrapper-arrow', '8.0', 'fatal', 'reported', "\$f = null;\nif ( function_exists( 'each' ) ) { \$f = fn( \$a ) => each( \$a ); }\n\$f( \$a );" ],
 	// goto can enter the block past its guard.
 	[ 'e-goto-into', '8.0', 'fatal', 'reported', "goto g;\nif ( function_exists( 'each' ) ) {\ng:\n" . E . "\n}" ],
+	// Not guards by design: extension_loaded(), defined() for a function, alternative-syntax else, while.
+	[ 'e-ext', '8.0', 'ok', 'reported', "if ( extension_loaded( 'mcrypt' ) ) { mcrypt_create_iv( 16 ); }" ],
+	[ 'e-defined-fn', '8.0', 'ok', 'reported', "if ( defined( 'MCRYPT_DEV_URANDOM' ) ) { mcrypt_create_iv( 16 ); }" ],
+	[ 'e-alt-else', '8.0', 'ok', 'reported', "if ( ! function_exists( 'each' ) ) : else : " . E . ' endif;' ],
+	[ 'e-while', '8.0', 'ok', 'reported', "while ( function_exists( 'each' ) ) { " . E . ' break; }' ],
 	// Strict: PHP runs these, but they aren't shapes the grammar accepts.
 	[ 'e-in-condition', '8.0', 'ok', 'reported', "if ( function_exists( 'each' ) && each( \$a ) ) { }" ],
 	[ 'e-ternary', '8.0', 'ok', 'reported', "\$x = function_exists( 'each' ) ? each( \$a ) : null;" ],

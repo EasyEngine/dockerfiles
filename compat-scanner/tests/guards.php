@@ -74,6 +74,7 @@ $rows = [
 	[ 'f-goto-into', 'fatal', 'reported', "goto p_g;\nif ( ! function_exists( 'array_first' ) ) {\np_g:\n" . F . "\n}" ],
 	[ 'f-goto-before', 'ok', 'quiet', "goto p_g;\np_g:\nif ( ! function_exists( 'array_first' ) ) { " . F . ' }' ],
 	// Strict: PHP runs these, but they aren't shapes the grammar accepts.
+	[ 'f-ext', 'ok', 'reported', "if ( ! extension_loaded( 'mbstring' ) ) { function mb_str_pad() {} }" ],
 	[ 'f-callable', 'ok', 'reported', "if ( ! is_callable( 'array_first' ) ) { " . F . ' }' ],
 	[ 'f-ver-sep-ok', 'ok', 'reported', 'if ( PHP_VERSION_ID < 80_500 ) { ' . F . ' }' ],
 	[ 'f-ver-octal', 'ok', 'reported', 'if ( PHP_VERSION_ID < 0235164 ) { ' . F . ' }' ],
