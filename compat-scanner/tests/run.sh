@@ -540,6 +540,11 @@ for row in 'prev:.:/var/www/htdocs/previous/lib' 'env:.:${INC}' 'usr:.:/usr/shar
 	scan "userinc-${row%%:*}" "$WORK/userinc-${row%%:*}" php /var/www/htdocs/current/public 8.0 600
 done
 scan userinc-prev-unsure "$WORK/userinc-prev" php /var/www/htdocs/current/public 8.0 600 -e COMPAT_SERVED=
+# The same include_path in release 2's own .user.ini, above the doc root: applied only when public/ links to it.
+for row in above: abovelink:ini aboveup:up; do
+	userinc_fixture "$WORK/userinc-${row%%:*}" .:/var/www/htdocs/previous/lib . "${row#*:}"
+	scan "userinc-${row%%:*}" "$WORK/userinc-${row%%:*}" php /var/www/htdocs/current/public 8.0 600
+done
 shorthide_fixture "$WORK/shorthide"
 scan shorthide "$WORK/shorthide" php /var/www/htdocs 8.0 600
 for v in flat release; do shortiniwp_fixture "$WORK/shortiniwp-$v" "$v"; done

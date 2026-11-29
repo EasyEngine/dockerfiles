@@ -163,6 +163,8 @@ final class Scanner {
 	private $openTag;
 	/** @var array<string,bool> The .user.ini files that turn short_open_tag on, by `dev:ino`. */
 	private $shortOn = [];
+	/** @var array<string,string[]> Path and real path of the .user.ini files whose include_path may lead into an old release, by `dev:ino`. */
+	private $incOld = [];
 	/** @var array<string,string> Real targets of the links to directories met, by the link's real directory and name. */
 	private $dirLinks = [];
 	/** @var bool short_open_tag PHPCS and the lint check every file with. */
@@ -277,6 +279,7 @@ final class Scanner {
 		foreach ( $this->coreDirsMet() as $dir ) {
 			$this->iniIn( $dir );
 		}
+		$this->checkIncludePaths();
 		$this->checkRequired();
 		$this->judgeInstalls();
 	}
@@ -348,9 +351,9 @@ final class Scanner {
 	}
 
 	/**
-	 * Collects a .user.ini's auto_prepend_file and auto_append_file values, and whether it turns short tags on. A line too
-	 * long to read, zend.multibyte or zend.script_encoding (PHP then reads the code in another encoding than PHPCS), or an
-	 * include_path into a left-out old release makes the file itself an unreadable entry, as EE does for its ini files.
+	 * Collects a .user.ini's auto_prepend_file and auto_append_file values, and whether it turns short tags on or sets an
+	 * include_path into a left-out old release. A line too long to read, zend.multibyte or zend.script_encoding (PHP then
+	 * reads the code in another encoding than PHPCS) makes the file itself an unreadable entry, as EE does for its ini files.
 	 */
 	private function userIni( string $path, string $real, string $key ): void {
 		$fh = open_regular( $real );
@@ -360,6 +363,7 @@ final class Scanner {
 		$keys   = '(auto_(?:prepend|append)_file|zend\.multibyte|zend\.script_encoding|short_open_tag|include_path)';
 		$unsure = false;
 		$short  = false;
+		$inc    = false;
 		foreach ( lines( $fh, $this->ticker() ) as $n => $line ) {
 			if ( null === $line ) {
 				$unsure = true;
@@ -377,7 +381,7 @@ final class Scanner {
 					continue;
 				}
 				if ( 'include_path' === $name ) {
-					$unsure = $unsure || $this->reachesOld( $value );
+					$inc = $inc || $this->reachesOld( $value );
 					continue;
 				}
 				if ( '' === $value || ( 'zend.multibyte' === $name && '0' === $value ) ) {
@@ -396,6 +400,21 @@ final class Scanner {
 		}
 		if ( $unsure ) {
 			$this->notChecked( $this->comp( 'other', '', null, MOUNT_ROOT ), $path, 'unreadable', $real );
+		} elseif ( $inc ) {
+			$this->incOld[ $key ] = [ $path, $real ];
+		}
+	}
+
+	/** An include_path into an old release is an unreadable entry, unless every name of its .user.ini lies above the doc root: PHP never reads it there. */
+	private function checkIncludePaths(): void {
+		$tops = $this->rootTops();
+		foreach ( $this->incOld as $key => list( $path, $real ) ) {
+			foreach ( $this->iniDirs[ $key ] as $dir ) {
+				if ( under( $dir, $tops ) || ! ( under( $tops[0], [ $dir ] ) || under( $tops[1], [ $dir ] ) ) ) {
+					$this->notChecked( $this->comp( 'other', '', null, MOUNT_ROOT ), $path, 'unreadable', $real );
+					break;
+				}
+			}
 		}
 	}
 

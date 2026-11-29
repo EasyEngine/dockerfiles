@@ -1464,12 +1464,16 @@ shortinilink_fixture() {
 	printf '<html>\n<? $x = each( $a ); ?>\n' > "$h/public/view.php"
 	chmod -R a+rX "$1"
 }
-# userinc_fixture <app-dir> <include_path>: release 2 is current and release 1 previous; release 2's public/.user.ini sets include_path, and only release 1 has lib/x.php.
+# userinc_fixture <app-dir> <include_path> [<dir> [ini|up]]: release 2 is current and release 1 previous; release 2's <dir>/.user.ini (public by default) sets include_path, and only release 1 has lib/x.php. `ini` links public/.user.ini to it, `up` links public/up to release 2.
 userinc_fixture() {
 	local h="$1/htdocs"
 	mkdir -p "$h/releases/1/lib" "$h/releases/1/public" "$h/releases/2/lib" "$h/releases/2/public"
 	ln -s releases/2 "$h/current" && ln -s releases/1 "$h/previous"
-	printf 'include_path = "%s"\n' "$2" > "$h/releases/2/public/.user.ini"
+	printf 'include_path = "%s"\n' "$2" > "$h/releases/2/${3:-public}/.user.ini"
+	case ${4:-} in
+		ini) ln -s ../.user.ini "$h/releases/2/public/.user.ini" ;;
+		up) ln -s .. "$h/releases/2/public/up" ;;
+	esac
 	php_file "$h/releases/2/public/index.php" 'require "x.php";'
 	php_file "$h/releases/1/public/index.php" 'echo 1;'
 	php_file "$h/releases/1/lib/x.php" '$a = [ 1 ]; each( $a );'
