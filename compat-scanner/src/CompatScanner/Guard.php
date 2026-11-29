@@ -1,0 +1,186 @@
+<?php
+/**
+ * The strict guard grammar the scanner's sniffs and its report share: which if/elseif/else blocks run only where a
+ * name exists or is missing, or only on some PHP versions. Anything the grammar doesn't name is no guard.
+ */
+
+namespace CompatScanner;
+
+use PHP_CodeSniffer\Files\File;
+use PHP_CodeSniffer\Util\Tokens;
+use PHPCSUtils\Utils\PassedParameters;
+
+final class Guard {
+
+	/** The PHP_VERSION_ID above every version. */
+	const TOP = PHP_INT_MAX;
+
+	/**
+	 * The PHP_VERSION_ID range [from, to) where a version test holds, from the text of its tokens (no whitespace or comments):
+	 * `PHP_VERSION_ID <op> N` either way round with N a plain decimal, or `version_compare( PHP_VERSION, 'X.Y[.Z]', '<' | 'lt' | '>=' | 'ge' )`.
+	 *
+	 * @return int[]|null
+	 */
+	public static function range( array $words ): ?array {
+		$w    = array_map( 'ltrim', $words, array_fill( 0, count( $words ), '\\' ) );
+		$flip = [ '<' => '>', '<=' => '>=', '>' => '<', '>=' => '<=' ];
+		if ( 3 === count( $w ) && 'PHP_VERSION_ID' === $w[2] && isset( $flip[ $w[1] ] ) ) {
+			$w = [ $w[2], $flip[ $w[1] ], $w[0] ];
+		}
+		if ( 3 === count( $w ) && 'PHP_VERSION_ID' === $w[0] && isset( $flip[ $w[1] ] ) && preg_match( '/^[1-9][0-9]*$/', $w[2] ) ) {
+			$n = (int) $w[2];
+			return [ '<' => [ 0, $n ], '<=' => [ 0, $n + 1 ], '>' => [ $n + 1, self::TOP ], '>=' => [ $n, self::TOP ] ][ $w[1] ];
+		}
+		// Positional arguments only: a named one can reorder them.
+		if ( 8 !== count( $w ) || 'version_compare' !== strtolower( $w[0] ) || [ '(', 'PHP_VERSION', ',', ',', ')' ] !== [ $w[1], $w[2], $w[3], $w[5], $w[7] ] ) {
+			return null;
+		}
+		if ( ! preg_match( '/^([\'"])(\d+)(?:\.(\d+))?(?:\.(\d+))?\1$/', $w[4], $v ) || ! preg_match( '/^([\'"])(<|lt|>=|ge)\1$/', $w[6], $c ) ) {
+			return null;
+		}
+		$id = $v[2] * 10000 + (int) ( $v[3] ?? 0 ) * 100 + (int) ( $v[4] ?? 0 );
+		return in_array( $c[2], [ '<', 'lt' ], true ) ? [ 0, $id ] : [ $id, self::TOP ];
+	}
+
+	/** The PHP_VERSION_ID range of a target `X.Y`: every X.Y.Z. */
+	public static function target( string $version ): array {
+		list( $major, $minor ) = explode( '.', $version );
+		$id = $major * 10000 + $minor * 100;
+		return [ $id, $id + 100 ];
+	}
+
+	/**
+	 * Whether a block enclosing $ptr runs only where $inIf accepts an `&&` operand of its if or elseif, or is the else
+	 * of an if with a `||` operand $inElse accepts.
+	 */
+	public static function encloses( File $file, int $ptr, callable $inIf, callable $inElse ): bool {
+		$tokens = $file->getTokens();
+		foreach ( array_keys( $tokens[ $ptr ]['conditions'] ) as $block ) {
+			if ( T_ELSE === $tokens[ $block ]['code'] ) {
+				// The closing brace before `else` belongs to the if or elseif it is the else of.
+				$prev = $file->findPrevious( Tokens::EMPTY_TOKENS, $block - 1, null, true );
+				$if   = T_CLOSE_CURLY_BRACKET === $tokens[ $prev ]['code'] ? ( $tokens[ $prev ]['scope_condition'] ?? null ) : null;
+				if ( null !== $if && self::any( $file, $if, true, $inElse ) ) {
+					return true;
+				}
+			} elseif ( self::any( $file, $block, false, $inIf ) ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/** Whether $test accepts an operand of the condition of the if or elseif at $ptr, split at its top-level `||` ($or) or `&&`. */
+	public static function any( File $file, int $ptr, bool $or, callable $test ): bool {
+		foreach ( (array) self::operands( $file, $ptr, $or ) as $op ) {
+			if ( $test( $op ) ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * The top-level operands of the condition of the if or elseif at $ptr, each without parentheses around it; null when
+	 * it isn't one or another top-level logical operator joins them.
+	 *
+	 * @return array<int,int[]>|null
+	 */
+	public static function operands( File $file, int $ptr, bool $or ): ?array {
+		$tokens = $file->getTokens();
+		if ( ! in_array( $tokens[ $ptr ]['code'], [ T_IF, T_ELSEIF ], true ) || ! isset( $tokens[ $ptr ]['parenthesis_closer'] ) ) {
+			return null;
+		}
+		$open  = $tokens[ $ptr ]['parenthesis_opener'];
+		$depth = count( $tokens[ $open ]['nested_parenthesis'] ?? [] ) + 1;
+		$join  = $or ? [ T_BOOLEAN_OR, T_LOGICAL_OR ] : [ T_BOOLEAN_AND, T_LOGICAL_AND ];
+		$other = $or ? [ T_BOOLEAN_AND, T_LOGICAL_AND ] : [ T_BOOLEAN_OR, T_LOGICAL_OR ];
+		$other = array_merge( $other, [ T_LOGICAL_XOR, T_INLINE_THEN, T_COALESCE ] );
+
+		$operands = [ [] ];
+		for ( $i = $open + 1; $i < $tokens[ $ptr ]['parenthesis_closer']; $i++ ) {
+			$code = $tokens[ $i ]['code'];
+			if ( isset( Tokens::EMPTY_TOKENS[ $code ] ) ) {
+				continue;
+			}
+			$top = count( $tokens[ $i ]['nested_parenthesis'] ?? [] ) === $depth;
+			if ( $top && in_array( $code, $other, true ) ) {
+				return null;
+			}
+			if ( $top && in_array( $code, $join, true ) ) {
+				$operands[] = [];
+				continue;
+			}
+			$operands[ count( $operands ) - 1 ][] = $i;
+		}
+		return array_map(
+			static function ( $op ) use ( $tokens ) {
+				return self::unwrap( $tokens, $op );
+			},
+			$operands
+		);
+	}
+
+	/** The version range an operand tests, or null when it is no version test. */
+	public static function versions( File $file, array $op ): ?array {
+		$tokens = $file->getTokens();
+		return self::range(
+			array_map(
+				static function ( $ptr ) use ( $tokens ) {
+					return $tokens[ $ptr ]['content'];
+				},
+				$op
+			)
+		);
+	}
+
+	/**
+	 * Whether an operand checks for the name with one of $checks: true for exactly `check( 'name' )`, false for its
+	 * negation (`! check()`, `false === check()`, `check() === false`), null otherwise.
+	 */
+	public static function checks( File $file, array $op, array $checks, string $name ): ?bool {
+		$tokens = $file->getTokens();
+		$n      = count( $op );
+		$inner  = null;
+		if ( $n > 1 && T_BOOLEAN_NOT === $tokens[ $op[0] ]['code'] ) {
+			$inner = self::unwrap( $tokens, array_slice( $op, 1 ) );
+		} elseif ( $n > 2 && T_IS_IDENTICAL === $tokens[ $op[1] ]['code'] && T_FALSE === $tokens[ $op[0] ]['code'] ) {
+			$inner = array_slice( $op, 2 );
+		} elseif ( $n > 2 && T_IS_IDENTICAL === $tokens[ $op[ $n - 2 ] ]['code'] && T_FALSE === $tokens[ $op[ $n - 1 ] ]['code'] ) {
+			$inner = array_slice( $op, 0, $n - 2 );
+		}
+		if ( null !== $inner ) {
+			return self::named( $file, $inner, $checks, $name ) ? false : null;
+		}
+		return self::named( $file, $op, $checks, $name ) ? true : null;
+	}
+
+	/** Whether the tokens are exactly one call of $checks with the name as its first argument. */
+	private static function named( File $file, array $op, array $checks, string $name ): bool {
+		$tokens = $file->getTokens();
+		if ( ! self::call( $tokens, $op, $checks ) ) {
+			return false;
+		}
+		$arg = PassedParameters::getParameter( $file, $op[0], 1, [ 'function', 'class', 'interface', 'enum' ] );
+		// 'name', "name" or name::class, each with an optional leading `\`.
+		$is = false !== $arg && preg_match( '/^(?:([\'"])\\\\{0,2}(\w+)\1|\\\\?(\w+)::class)$/i', $arg['clean'], $m );
+		return $is && strtolower( $m[2] . ( $m[3] ?? '' ) ) === strtolower( $name );
+	}
+
+	/** Whether the tokens are exactly a call of one of $names, `\` allowed. */
+	private static function call( array $tokens, array $op, array $names ): bool {
+		$fn = in_array( $tokens[ $op[0] ]['code'] ?? null, [ T_STRING, T_NAME_FULLY_QUALIFIED ], true );
+		if ( ! $fn || ! in_array( strtolower( ltrim( $tokens[ $op[0] ]['content'], '\\' ) ), $names, true ) || count( $op ) < 3 ) {
+			return false;
+		}
+		return T_OPEN_PARENTHESIS === $tokens[ $op[1] ]['code'] && $tokens[ $op[1] ]['parenthesis_closer'] === end( $op );
+	}
+
+	/** The pointers without parentheses around all of them. */
+	private static function unwrap( array $tokens, array $op ): array {
+		while ( count( $op ) > 2 && T_OPEN_PARENTHESIS === $tokens[ $op[0] ]['code'] && $tokens[ $op[0] ]['parenthesis_closer'] === end( $op ) ) {
+			$op = array_slice( $op, 1, -1 );
+		}
+		return $op;
+	}
+}

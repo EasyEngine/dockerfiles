@@ -7,7 +7,9 @@
 namespace CompatScanner\Sniffs\Classes;
 
 use CompatScanner\Sniffs\Functions\NativeDeclaredSniff as NativeFunctionSniff;
+use CompatScanner\Guard;
 use PHP_CodeSniffer\Files\File;
+use PHP_CodeSniffer\Util\Tokens;
 
 class NativeDeclaredSniff extends NativeFunctionSniff {
 
@@ -34,31 +36,40 @@ class NativeDeclaredSniff extends NativeFunctionSniff {
 		return [ 'since' => $since, 'checks' => self::CHECKS[ $kind ] ];
 	}
 
-	/** PHP declares a class when its declaration runs, so a return before it on the native's check is a guard. */
+	/**
+	 * PHP declares a class when its declaration runs, so a file-scope statement `if ( <exists> ) { return; }` before it is a
+	 * guard: the if a statement of its own, its block nothing but the return, and no goto in the file to jump past it.
+	 */
 	protected function returnsBefore( File $phpcsFile, int $stackPtr, array $native ): bool {
 		$tokens = $phpcsFile->getTokens();
 		// In a function body it runs whenever the function is called, which other files can do.
-		if ( array_intersect( $tokens[ $stackPtr ]['conditions'], [ T_FUNCTION, T_CLOSURE, T_FN ] ) ) {
+		if ( array_intersect( $tokens[ $stackPtr ]['conditions'], [ T_FUNCTION, T_CLOSURE, T_FN ] ) || false !== $phpcsFile->findNext( T_GOTO, 0 ) ) {
 			return false;
 		}
+		$exists = function ( $op ) use ( $phpcsFile, $native ) {
+			return $this->exists( $phpcsFile, $op, $native );
+		};
 		for ( $if = $phpcsFile->findNext( T_IF, 0, $stackPtr ); false !== $if; $if = $phpcsFile->findNext( T_IF, $if + 1, $stackPtr ) ) {
-			if ( 0 === $tokens[ $if ]['level'] && $this->returns( $tokens, $if ) && $this->holds( $phpcsFile, $if, $native, true ) ) {
+			if ( $this->onlyReturns( $phpcsFile, $if ) && $tokens[ $if ]['scope_closer'] < $stackPtr && Guard::any( $phpcsFile, $if, true, $exists ) ) {
 				return true;
 			}
 		}
 		return false;
 	}
 
-	/** Whether the if's own block, not one nested in it, holds a return. */
-	private function returns( array $tokens, int $if ): bool {
-		if ( ! isset( $tokens[ $if ]['scope_opener'], $tokens[ $if ]['scope_closer'] ) ) {
+	/** Whether the if is a file-scope statement (not an else's, nor the body of a braceless one) whose block is one return. */
+	private function onlyReturns( File $phpcsFile, int $if ): bool {
+		$tokens = $phpcsFile->getTokens();
+		$prev   = $phpcsFile->findPrevious( Tokens::EMPTY_TOKENS, $if - 1, null, true );
+		$after  = in_array( $tokens[ $prev ]['code'], [ T_OPEN_TAG, T_SEMICOLON, T_CLOSE_CURLY_BRACKET ], true );
+		if ( 0 !== $tokens[ $if ]['level'] || ! $after || ! isset( $tokens[ $if ]['scope_opener'], $tokens[ $if ]['scope_closer'] ) ) {
 			return false;
 		}
-		for ( $i = $tokens[ $if ]['scope_opener'] + 1; $i < $tokens[ $if ]['scope_closer']; $i++ ) {
-			if ( T_RETURN === $tokens[ $i ]['code'] && $tokens[ $i ]['level'] === $tokens[ $if ]['level'] + 1 ) {
-				return true;
-			}
+		$return = $phpcsFile->findNext( Tokens::EMPTY_TOKENS, $tokens[ $if ]['scope_opener'] + 1, null, true );
+		if ( T_RETURN !== $tokens[ $return ]['code'] ) {
+			return false;
 		}
-		return false;
+		$end = $phpcsFile->findEndOfStatement( $return );
+		return $phpcsFile->findNext( Tokens::EMPTY_TOKENS, $end + 1, null, true ) === $tokens[ $if ]['scope_closer'];
 	}
 }

@@ -1,18 +1,17 @@
 <?php
 /**
- * PHPCS report: per processed file, one header line then one line per message.
- *
- * Header: {"f":"<base64 file name>","n":<message count>,"u":0|1}; "u" is 1 when
- * PHPCS couldn't tokenize or process the file. Each message line is
- * [line, column, type, source, message]. One line per message lets the
- * entrypoint stream a report without holding a file's findings in memory.
- * Clean files get a header too, so the caller knows which files PHPCS finished.
+ * PHPCS report: per file a header {"f":<base64 name>,"n":<messages>,"u":<1 when PHPCS couldn't process it>,"d":[<classes it declares on the target>]},
+ * then one line per message, [line, column, type, source, message(, lowercase class of a new class or interface)], so the
+ * entrypoint streams it without holding a file's findings. Clean files get a header too, so it knows which files PHPCS finished.
  */
 
 namespace EasyEngine\CompatScanner;
 
+use CompatScanner\Guard;
 use PHP_CodeSniffer\Files\File;
 use PHP_CodeSniffer\Reports\Report;
+use PHPCSUtils\BackCompat\Helper;
+use PHPCSUtils\Utils\Namespaces;
 
 class LinesReport implements Report {
 
@@ -22,38 +21,69 @@ class LinesReport implements Report {
 	// and 64 KiB stays below that even when every byte is escaped as \u00XX.
 	const MESSAGE_MAX = 65536;
 
+	/** PHPCompatibility findings on a name, by source prefix: dropped in a block that runs only where the name exists or not on the target. */
+	const GUARDED = [
+		'PHPCompatibility.FunctionUse.NewFunctions.'      => 'function_exists',
+		'PHPCompatibility.FunctionUse.RemovedFunctions.'  => 'function_exists',
+		'PHPCompatibility.Extensions.RemovedExtensions.'  => 'function_exists',
+		'PHPCompatibility.Classes.NewClasses.'            => 'class_exists',
+		'PHPCompatibility.Classes.RemovedClasses.'        => 'class_exists',
+		'PHPCompatibility.Interfaces.NewInterfaces.'      => 'interface_exists',
+	];
+
+	/** @var int[] The target's PHP_VERSION_ID range. */
+	private $target;
+
 	public function generateFileReport( array $report, File $phpcsFile, bool $showSources = false, int $width = 80 ) {
-		$count       = 0;
-		$unparseable = 0;
-		$inert       = false;
-		foreach ( $report['messages'] as $columns ) {
-			foreach ( $columns as $list ) {
+		$this->target = Guard::target( (string) Helper::getConfigData( 'testVersion' ) );
+		$at           = null;
+		$count        = 0;
+		$unparseable  = 0;
+		$inert        = false;
+		$kept         = [];
+		foreach ( $report['messages'] as $line => $columns ) {
+			foreach ( $columns as $column => $list ) {
 				foreach ( $list as $message ) {
-					$count++;
 					if ( 0 === strpos( $message['source'], 'Internal.Tokenizer.Exception' ) || 0 === strpos( $message['source'], 'Internal.Exception' ) ) {
 						$unparseable = 1;
 					}
 					$inert = $inert || 0 === strpos( $message['source'], 'CompatScanner.Files.Inert.' );
+					list( $check, $name ) = $this->named( $message['source'] );
+					if ( null !== $check ) {
+						$at  = $at ?? $this->positions( $phpcsFile );
+						$ptr = $at[ "$line:$column" ] ?? null;
+						// An extension's finding names its prefix; the function is the token it is on.
+						$name = $name ?? ( null === $ptr ? '' : ltrim( $phpcsFile->getTokens()[ $ptr ]['content'], '\\' ) );
+						if ( null !== $ptr && $this->guarded( $phpcsFile, $ptr, $check, $name ) ) {
+							continue;
+						}
+						if ( preg_match( '/\.New(?:Classes|Interfaces)\./', $message['source'] ) ) {
+							$message['class'] = $name;
+						}
+					}
+					$count++;
+					$kept[] = [ (int) $line, (int) $column, $message ];
 				}
 			}
 		}
 		// A file that runs nothing on the target (CompatScanner.Files.Inert) breaks nothing there.
 		if ( $inert && ! $unparseable ) {
-			$count              = 0;
-			$report['messages'] = [];
+			$count = 0;
+			$kept  = [];
 		}
 
-		echo json_encode( [ 'f' => base64_encode( $report['filename'] ), 'n' => $count, 'u' => $unparseable ] ), "\n";
-		foreach ( $report['messages'] as $line => $columns ) {
-			foreach ( $columns as $column => $list ) {
-				foreach ( $list as $message ) {
-					$text = $message['message'];
-					if ( strlen( $text ) > self::MESSAGE_MAX ) {
-						$text = substr( $text, 0, self::MESSAGE_MAX ) . '…';
-					}
-					echo json_encode( [ (int) $line, (int) $column, $message['type'], $message['source'], $text ], self::FLAGS ), "\n";
-				}
+		$declared = $unparseable ? [] : $this->declared( $phpcsFile );
+		echo json_encode( [ 'f' => base64_encode( $report['filename'] ), 'n' => $count, 'u' => $unparseable, 'd' => $declared ], self::FLAGS ), "\n";
+		foreach ( $kept as list( $line, $column, $message ) ) {
+			$text = $message['message'];
+			if ( strlen( $text ) > self::MESSAGE_MAX ) {
+				$text = substr( $text, 0, self::MESSAGE_MAX ) . '…';
 			}
+			$row = [ $line, $column, $message['type'], $message['source'], $text ];
+			if ( isset( $message['class'] ) ) {
+				$row[] = $message['class'];
+			}
+			echo json_encode( $row, self::FLAGS ), "\n";
 		}
 
 		return true;
@@ -61,5 +91,81 @@ class LinesReport implements Report {
 
 	public function generate( string $cachedData, int $totalFiles, int $totalErrors, int $totalWarnings, int $totalFixable, bool $showSources = false, int $width = 80, bool $interactive = false, bool $toScreen = true ) {
 		echo $cachedData;
+	}
+
+	/**
+	 * The check that sees the name a finding of this source is about, and the name from the source (lowercase; null for an
+	 * extension); [ null, null ] when it isn't one GUARDED names.
+	 */
+	private function named( string $source ): array {
+		foreach ( self::GUARDED as $prefix => $check ) {
+			if ( 0 === strpos( $source, $prefix ) ) {
+				$name = (string) preg_replace( '/(?:Found|Deprecated|Removed)+\z/', '', substr( $source, strlen( $prefix ) ) );
+				return [ $check, false !== strpos( $prefix, '.Extensions.' ) ? null : $name ];
+			}
+		}
+		return [ null, null ];
+	}
+
+	/** @return array<string,int> Token pointers by "line:column", where PHPCS anchors a finding. */
+	private function positions( File $phpcsFile ): array {
+		$at = [];
+		foreach ( $phpcsFile->getTokens() as $ptr => $token ) {
+			$at[ $token['line'] . ':' . $token['column'] ] = $at[ $token['line'] . ':' . $token['column'] ] ?? $ptr;
+		}
+		return $at;
+	}
+
+	/** Whether the name at $ptr is used only in a block that runs where it exists, or not on the target. */
+	private function guarded( File $phpcsFile, int $ptr, string $check, string $name ): bool {
+		$target = $this->target;
+		$inIf   = static function ( $op ) use ( $phpcsFile, $check, $name, $target ) {
+			$range = Guard::versions( $phpcsFile, $op );
+			return true === Guard::checks( $phpcsFile, $op, [ $check ], $name ) || ( null !== $range && ( $range[1] <= $target[0] || $range[0] >= $target[1] ) );
+		};
+		$inElse = static function ( $op ) use ( $phpcsFile, $check, $name, $target ) {
+			$range = Guard::versions( $phpcsFile, $op );
+			return false === Guard::checks( $phpcsFile, $op, [ $check ], $name ) || ( null !== $range && $range[0] <= $target[0] && $range[1] >= $target[1] );
+		};
+		return Guard::encloses( $phpcsFile, $ptr, $inIf, $inElse );
+	}
+
+	/**
+	 * Lowercase names of the global classes, interfaces, traits and enums the file declares where the declaration runs on
+	 * the target: at file scope, or only in if blocks each of whose `&&` operands holds there (a version test, or a
+	 * negated class_exists() or interface_exists() on that name).
+	 *
+	 * @return string[]
+	 */
+	private function declared( File $phpcsFile ): array {
+		$tokens = $phpcsFile->getTokens();
+		$names  = [];
+		foreach ( $tokens as $ptr => $token ) {
+			if ( ! in_array( $token['code'], [ T_CLASS, T_INTERFACE, T_TRAIT, T_ENUM ], true ) || '' !== Namespaces::determineNamespace( $phpcsFile, $ptr ) ) {
+				continue;
+			}
+			$name = (string) $phpcsFile->getDeclarationName( $ptr );
+			$runs = '' !== $name;
+			foreach ( array_keys( $token['conditions'] ) as $block ) {
+				$runs = $runs && ( T_NAMESPACE === $tokens[ $block ]['code'] || $this->holds( $phpcsFile, $block, $name ) );
+			}
+			if ( $runs ) {
+				$names[] = strtolower( $name );
+			}
+		}
+		return $names;
+	}
+
+	/** Whether the if at $ptr holds on the target, by every `&&` operand of its condition. */
+	private function holds( File $phpcsFile, int $ptr, string $name ): bool {
+		$ops = T_IF === $phpcsFile->getTokens()[ $ptr ]['code'] ? Guard::operands( $phpcsFile, $ptr, false ) : null;
+		foreach ( (array) $ops as $op ) {
+			$range = Guard::versions( $phpcsFile, $op );
+			$covers = null !== $range && $range[0] <= $this->target[0] && $range[1] >= $this->target[1];
+			if ( ! $covers && false !== Guard::checks( $phpcsFile, $op, [ 'class_exists', 'interface_exists' ], $name ) ) {
+				return false;
+			}
+		}
+		return null !== $ops;
 	}
 }

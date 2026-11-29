@@ -1,0 +1,75 @@
+<?php
+// Guard shapes around a use of a name PHPCompatibility flags, one file each: [ id, target, PHP <target> runs it, the scanner reports it, code ].
+// Usage: php use-guards.php write <dir> <target> | php use-guards.php truth <target> (on php:<target>-cli: prints each row PHP disagrees with, then `checked`).
+
+const E = 'each( $a );';
+const L = 'array_is_list( [] );';
+const N = 'new Fiber( function () {} );';
+
+$rows = [
+	// each() is gone from 8.0: a use that runs only where it exists, or only below 8.0.
+	[ 'e-bare', '8.0', 'fatal', 'reported', E ],
+	[ 'e-exists', '8.0', 'ok', 'quiet', "if ( function_exists( 'each' ) ) { " . E . ' }' ],
+	[ 'e-exists-fq', '8.0', 'ok', 'quiet', "if ( \\function_exists( 'EACH' ) ) { " . E . ' }' ],
+	[ 'e-exists-and', '8.0', 'ok', 'quiet', "if ( defined( 'PHP_EOL' ) && function_exists( 'each' ) ) { " . E . ' }' ],
+	[ 'e-nested', '8.0', 'ok', 'quiet', "if ( function_exists( 'each' ) ) { if ( true ) { " . E . ' } }' ],
+	[ 'e-in-function', '8.0', 'ok', 'quiet', "if ( function_exists( 'each' ) ) { function p_e( \$a ) { return each( \$a ); } }" ],
+	[ 'e-else', '8.0', 'ok', 'quiet', "if ( ! function_exists( 'each' ) ) { } else { " . E . ' }' ],
+	[ 'e-else-or', '8.0', 'ok', 'quiet', "if ( ! function_exists( 'each' ) || false ) { } else { " . E . ' }' ],
+	[ 'e-ver', '8.0', 'ok', 'quiet', 'if ( PHP_VERSION_ID < 80000 ) { ' . E . ' }' ],
+	[ 'e-ver-yoda', '8.0', 'ok', 'quiet', 'if ( 80000 > \\PHP_VERSION_ID ) { ' . E . ' }' ],
+	[ 'e-vc', '8.0', 'ok', 'quiet', "if ( version_compare( PHP_VERSION, '8.0', '<' ) ) { " . E . ' }' ],
+	[ 'e-else-ver', '8.0', 'ok', 'quiet', 'if ( PHP_VERSION_ID >= 80000 ) { } else { ' . E . ' }' ],
+	[ 'e-mysql', '8.0', 'ok', 'quiet', "if ( function_exists( 'mysql_query' ) ) { mysql_query( 'SELECT 1' ); }" ],
+	// Shapes that don't guard it.
+	[ 'e-or', '8.0', 'fatal', 'reported', "if ( function_exists( 'each' ) || true ) { " . E . ' }' ],
+	[ 'e-missing', '8.0', 'fatal', 'reported', "if ( ! function_exists( 'each' ) ) { " . E . ' }' ],
+	[ 'e-other-name', '8.0', 'fatal', 'reported', "if ( function_exists( 'strlen' ) ) { " . E . ' }' ],
+	[ 'e-ver-high', '8.0', 'fatal', 'reported', 'if ( PHP_VERSION_ID < 80100 ) { ' . E . ' }' ],
+	[ 'e-else-exists', '8.0', 'fatal', 'reported', "if ( function_exists( 'each' ) ) { } else { " . E . ' }' ],
+	[ 'e-after', '8.0', 'fatal', 'reported', "if ( function_exists( 'each' ) ) { }\n" . E ],
+	// Strict: PHP runs these, but they aren't shapes the grammar accepts.
+	[ 'e-in-condition', '8.0', 'ok', 'reported', "if ( function_exists( 'each' ) && each( \$a ) ) { }" ],
+	[ 'e-ternary', '8.0', 'ok', 'reported', "\$x = function_exists( 'each' ) ? each( \$a ) : null;" ],
+	[ 'e-vc-named', '8.0', 'ok', 'reported', "if ( version_compare( PHP_VERSION, '8.0', operator: '<' ) ) { " . E . ' }' ],
+	// Not in PHP 8.0: array_is_list() and Fiber.
+	[ 'l-bare', '8.0', 'fatal', 'reported', L ],
+	[ 'l-exists', '8.0', 'ok', 'quiet', "if ( function_exists( 'array_is_list' ) ) { " . L . ' }' ],
+	[ 'l-ver', '8.0', 'ok', 'quiet', 'if ( PHP_VERSION_ID >= 80100 ) { ' . L . ' }' ],
+	[ 'l-ver-low', '8.0', 'fatal', 'reported', 'if ( PHP_VERSION_ID >= 80000 ) { ' . L . ' }' ],
+	[ 'n-bare', '8.0', 'fatal', 'reported', N ],
+	[ 'n-exists', '8.0', 'ok', 'quiet', "if ( class_exists( 'Fiber' ) ) { " . N . ' }' ],
+	[ 'n-ver', '8.0', 'ok', 'quiet', 'if ( \\PHP_VERSION_ID >= 80100 ) { new \\Fiber( function () {} ); }' ],
+	[ 'n-wrong-check', '8.0', 'ok', 'reported', "if ( function_exists( 'Fiber' ) ) { " . N . ' }' ],
+	// PHPCompatibility flags `Fiber::class` in the condition itself, outside the block.
+	[ 'n-exists-class', '8.0', 'ok', 'reported', 'if ( class_exists( \\Fiber::class ) ) { ' . N . ' }' ],
+	[ 'n-declared-here', '8.0', 'fatal', 'reported', 'function p_f() { class Fiber {} }' . "\n" . N ],
+	// Not in PHP 7.4: Stringable.
+	[ 's-bare', '7.4', 'fatal', 'reported', "class P_S implements Stringable { public function __toString() { return ''; } }" ],
+	[ 's-exists', '7.4', 'ok', 'quiet', "if ( interface_exists( 'Stringable' ) ) { class P_T implements Stringable { public function __toString() { return ''; } } }" ],
+];
+
+if ( 'write' === ( $argv[1] ?? '' ) ) {
+	foreach ( $rows as list( $id, $target, , , $code ) ) {
+		if ( $target === $argv[3] ) {
+			file_put_contents( "$argv[2]/$id.php", "<?php\n\$a = [ 1 ];\n$code\n" );
+		}
+	}
+} elseif ( 'truth' === ( $argv[1] ?? '' ) ) {
+	$tmp = tempnam( sys_get_temp_dir(), 'use' );
+	foreach ( $rows as list( $id, $target, $php, , $code ) ) {
+		if ( $target !== $argv[2] ) {
+			continue;
+		}
+		file_put_contents( $tmp, "<?php\n\$a = [ 1 ];\n$code\n" );
+		exec( 'php ' . escapeshellarg( $tmp ) . ' 2>&1', $out, $rc );
+		$got = 0 === $rc ? 'ok' : 'fatal';
+		if ( $got !== $php ) {
+			echo "$id: PHP " . PHP_VERSION . " says $got, the table $php\n";
+		}
+		$out = [];
+	}
+	unlink( $tmp );
+	echo "checked\n";
+}
+return $rows;

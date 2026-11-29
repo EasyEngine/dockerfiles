@@ -52,9 +52,9 @@ const STDIN_MAX       = 16777216;
 const DATA_MAX        = 8388608;
 // Bit of a file list entry's length field: the file has a PHP tag after other text, so its findings can't be trusted.
 const MIXED_FLAG      = 0x80000000;
-// A PHP open tag; with short tags on, `<?` alone is one, not `<?xml`: PHP including an XML file fails on the current PHP already.
+// A PHP open tag; with short tags on, `<?` alone is one, not an XML declaration (`<?xml` and a space): PHP including an XML file fails on the current PHP already.
 const OPEN_TAG        = '<\\?(?:php(?:\\s|\\z)|=)';
-const OPEN_TAG_SHORT  = '<\\?(?!xml)';
+const OPEN_TAG_SHORT  = '<\\?(?!xml\\s)';
 // A release dir's name (a number, a timestamp or a commit hash), which a shared/ or current/ dir never has.
 const RELEASE_NAME    = '/^(?:\\d[\\d._-]*|[0-9a-f]{7,64})\\z/i';
 const PHAR_REGEX      = '/\\.phar(?:\\.(?:tar|zip))?(?:\\.(?:gz|bz2))?\\z/i';
@@ -64,12 +64,17 @@ const BACKUP_EXTENSIONS = [ 'bak', 'orig', 'old', 'save', 'swp', 'log', 'sql', '
 const HOME_DIRS = [ '.wp-cli', '.composer', '.cache', '.config', '.local', '.npm', '.ssh' ];
 // Template names PHP apps include (.php5 and .php7 are code names): with text before the tag they are still linted, unlike a script.
 const TEMPLATE_EXTENSIONS = [ 'tpl', 'tmpl', 'html', 'htm', 'xhtml', 'thtml', 'ctp', 'view', 'pht', 'phps', 'php3', 'php4', 'php6', 'php8' ];
-// PHP 8.4's lint rejects names PHP 8.0 still takes (`class Readonly`, `new Readonly()`, `class Never`).
-const RESERVED_AFTER_80 = '/"(?:readonly|never)"|expecting "class"/i';
+// Each lint target's own PHP CLI (official images), as <dir>/<major.minor>/php.
+const PHP_DIR = '/opt/php';
 // Never PHP templates, so not sniffed: docs, scripts and styles quote `<?php` (and one such file hangs a sniff).
 const NO_SNIFF_EXTENSIONS = [ 'md', 'markdown', 'txt', 'rst', 'js', 'mjs', 'cjs', 'jsx', 'ts', 'tsx', 'map', 'json', 'css', 'scss', 'sass', 'less', 'svg', 'xml', 'yml', 'yaml', 'lock', 'csv', 'po', 'pot', 'mo', 'png', 'jpg', 'jpeg', 'gif', 'webp', 'avif', 'ico', 'bmp', 'tif', 'tiff', 'woff', 'woff2', 'ttf', 'otf', 'eot', 'pdf', 'zip', 'gz', 'tgz', 'bz2', 'xz' ];
 // Estimate time kept for calibration (two PHPCS runs, ~5 s on one CPU); at most a quarter of the deadline.
 const CALIBRATION_RESERVE = 20;
+
+// The version-test grammar the sniffs use, for the bootstrap gate.
+require SNIFFS_DIR . '/Guard.php';
+
+use CompatScanner\Guard;
 
 class TimedOut extends RuntimeException {
 }
@@ -156,6 +161,12 @@ final class Scanner {
 	private $skippedDirs = [];
 	/** @var string A PHP open tag, as a regex. */
 	private $openTag;
+	/** @var array<string,bool> short_open_tag of the .user.ini files that set it, by their directory as walked. */
+	private $shortIni = [];
+	/** @var bool short_open_tag of the files PHPCS and the lint check now. */
+	private $short = false;
+	/** @var array<string,bool> Lowercase global classes the scanned files declare where that runs on the target. */
+	private $declared = [];
 	/** @var array<string,array> loadsIn() of each directory read, by path. */
 	private $loads = [];
 	/** @var string What sniff() matches in a file's first SNIFF_BYTES, as one regex (no NUL anywhere, then an open tag), for the manifest. */
@@ -177,7 +188,8 @@ final class Scanner {
 		$this->start  = microtime( true );
 		$limit        = $this->isScan ? $cfg['timeout'] : $cfg['estimate_timeout'];
 
-		$tag                = $cfg['short_tags'] ? OPEN_TAG_SHORT : OPEN_TAG;
+		// A .user.ini can turn short tags on for its directory unless the pool locks the setting.
+		$tag                = $cfg['short_tags'] || ! $cfg['short_locked'] ? OPEN_TAG_SHORT : OPEN_TAG;
 		$this->openTag      = '/' . $tag . '/i';
 		$this->sniffRegex   = '/\\A(?=[^\\x00]*\\z)[\\s\\S]*?' . $tag . '/i';
 		$this->timeoutLabel = $limit;
@@ -336,7 +348,7 @@ final class Scanner {
 		if ( null === $fh ) {
 			return;
 		}
-		$keys   = '(auto_(?:prepend|append)_file|zend\.multibyte|zend\.script_encoding)';
+		$keys   = '(auto_(?:prepend|append)_file|zend\.multibyte|zend\.script_encoding|short_open_tag)';
 		$unsure = false;
 		foreach ( lines( $fh, $this->ticker() ) as $n => $line ) {
 			if ( null === $line ) {
@@ -348,6 +360,11 @@ final class Scanner {
 			foreach ( explode( "\r", $line ) as $part ) {
 				$value = preg_match( '/^\s*(?:\[[^\]]*\]\s*)*' . $keys . '\s*=(.*)$/i', $part, $m ) ? ini_value( $m[2] ) : '';
 				$key   = strtolower( $m[1] ?? '' );
+				if ( 'short_open_tag' === $key ) {
+					// PHP's boolean: on, yes or true, else the number (an unquoted Off reads as '').
+					$this->shortIni[ dirname( $path ) ] = in_array( strtolower( $value ), [ 'on', 'yes', 'true' ], true ) || 0 !== (int) $value;
+					continue;
+				}
 				if ( '' === $value || ( 'zend.multibyte' === $key && '0' === $value ) ) {
 					continue;
 				}
@@ -381,12 +398,12 @@ final class Scanner {
 	 */
 	private function judgeInstalls(): void {
 		if ( null !== $this->live ) {
-			$this->installs[] = [ 'dir' => $this->live, 'version' => wp_version( $this->live, $this->ticker() ), 'live' => true ];
+			$this->installs[] = [ 'dir' => $this->live, 'version' => wp_version( $this->resolve( $this->live . '/wp-includes/version.php' ), $this->ticker() ), 'live' => true ];
 		}
 		$nested = array_keys( $this->nested );
 		sort( $nested, SORT_STRING );
 		foreach ( $nested as $dir ) {
-			$version          = wp_version( $dir, $this->ticker() );
+			$version          = wp_version( $this->resolve( $dir . '/wp-includes/version.php' ), $this->ticker() );
 			$this->installs[] = [ 'dir' => $dir, 'version' => $version, 'live' => false ];
 			if ( in_array( wp_branch( $version ), $this->cfg['wp_supported'], true ) ) {
 				$this->leftOut[] = $dir;
@@ -919,6 +936,12 @@ final class Scanner {
 			if ( in_array( $ext, NO_SNIFF_EXTENSIONS, true ) || in_array( $ext, BACKUP_EXTENSIONS, true ) ) {
 				return;
 			}
+			if ( $this->packageTemplate( $path ) ) {
+				if ( $this->cfg['manifest'] ) {
+					$this->manifestAdd( 'information', $real );
+				}
+				return;
+			}
 			$tag = $this->sniff( $real );
 			if ( null === $tag ) {
 				return;
@@ -1296,6 +1319,26 @@ final class Scanner {
 	}
 
 	/** `.phar` and the archive forms PHP's phar extension also opens (`.phar.tar`, `.phar.tar.gz`, `.phar.zip`, ...). */
+	/**
+	 * A `.stub` or `.tpl` under a `stubs/` or `templates/` dir of a Composer package, as Laravel's and PHPUnit's code
+	 * generators ship them: filled in and written out, never run.
+	 */
+	private function packageTemplate( string $path ): bool {
+		return preg_match( '#/vendor/[^/]+/[^/]+/(?:[^/]+/)*(?:stubs|templates)/(?:[^/]+/)*[^/]+\.(?:stub|tpl)\z#i', $path ) && $this->inPackage( $path );
+	}
+
+	/** Whether the path lies in vendor/<org>/<package>/ of a Composer vendor dir (one holding composer/installed.json or autoload.php). */
+	private function inPackage( string $path ): bool {
+		preg_match_all( '#/vendor/[^/]+/[^/]+/#', $path, $m, PREG_OFFSET_CAPTURE );
+		foreach ( $m[0] as list( , $at ) ) {
+			$vendor = substr( $path, 0, $at ) . '/vendor';
+			if ( is_file( $vendor . '/composer/installed.json' ) || is_file( $vendor . '/autoload.php' ) ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
 	private function isPharName( string $name ): bool {
 		return (bool) preg_match( PHAR_REGEX, $name );
 	}
@@ -1571,6 +1614,12 @@ final class Scanner {
 		$read  = 0;
 		while ( null !== ( $rec = $this->nextFile() ) ) {
 			$read++;
+			$rec['short'] = $this->shortFor( $rec['path'] );
+			// One short_open_tag per run.
+			if ( $batch && $batch[0]['short'] !== $rec['short'] ) {
+				$this->runBatch( $batch );
+				$batch = [];
+			}
 			$batch[] = $rec;
 			if ( count( $batch ) >= $this->cfg['batch_size'] ) {
 				$this->runBatch( $batch );
@@ -1647,6 +1696,7 @@ final class Scanner {
 	 */
 	private function runBatch( array $batch ): void {
 		$this->checkPins();
+		$this->short = $batch[0]['short'];
 		$batch = $this->prepare( $batch );
 		foreach ( $this->lint( $batch ) as $k => $result ) {
 			$batch[ $k ]['lint'] = $result;
@@ -1710,6 +1760,28 @@ final class Scanner {
 
 		if ( null !== $reader ) {
 			$reader->close();
+		}
+	}
+
+	/**
+	 * short_open_tag for a file, as PHP-FPM applies .user.ini files: the deepest one that sets it from the doc root down to
+	 * the file's directory; for a file outside the doc root, the doc root's, where the requests that load it start.
+	 */
+	private function shortFor( string $path ): bool {
+		$short = $this->cfg['short_tags'];
+		if ( $this->cfg['short_locked'] || ! $this->shortIni ) {
+			return $short;
+		}
+		$root = is_string( $this->cfg['served'] ) && '' !== $this->cfg['served'] ? $this->cfg['served'] : $this->cfg['path'];
+		$dir  = dirname( $path );
+		if ( $dir !== $root && 0 !== strpos( $dir, $root . '/' ) ) {
+			return $this->shortIni[ $root ] ?? $short;
+		}
+		for ( $at = $root; ; $at .= '/' . strtok( substr( $dir, strlen( $at ) + 1 ), '/' ) ) {
+			$short = $this->shortIni[ $at ] ?? $short;
+			if ( $at === $dir ) {
+				return $short;
+			}
 		}
 	}
 
@@ -1861,8 +1933,11 @@ final class Scanner {
 			}
 		}
 
+		foreach ( $block['d'] as $class ) {
+			$this->declared[ $class ] = true;
+		}
 		$errors = $warnings = $i = 0;
-		$buf    = [ 'e' => '', 'w' => '' ];
+		$buf    = [ 'e' => '', 'w' => '', 'p' => '' ];
 		while ( null !== ( $m = null !== $messages ? ( $messages[ $i++ ] ?? null ) : $reader->message() ) ) {
 			list( $line, , $type, $source, $text ) = $m;
 			if ( 0 === strpos( $source, 'Internal.' ) ) {
@@ -1873,7 +1948,11 @@ final class Scanner {
 				JSON_FLAGS
 			);
 			$this->addReportBytes( strlen( $entry ) );
-			if ( 'ERROR' === $type ) {
+			if ( isset( $m[5] ) ) {
+				// A new class the site may declare itself: settled when every file has been read.
+				$key   = 'p';
+				$entry = json_encode( [ $m[5], $type, $entry ], JSON_FLAGS ) . "\n";
+			} elseif ( 'ERROR' === $type ) {
 				$errors++;
 				$key = 'e';
 			} else {
@@ -2007,6 +2086,9 @@ final class Scanner {
 	private function finish(): array {
 		$this->settlePhars();
 		$listed = $this->listedComponents();
+		foreach ( $listed as $idx ) {
+			$this->settleClasses( $idx );
+		}
 
 		$errors = $warnings = $checked = $bytes = $withErrors = 0;
 		foreach ( $listed as $idx ) {
@@ -2125,6 +2207,33 @@ final class Scanner {
 		}
 	}
 
+	/** Keeps a component's new-class findings whose class no scanned file declares where that runs on the target. */
+	private function settleClasses( int $idx ): void {
+		$file = $this->work . "/c$idx.p";
+		$in   = is_file( $file ) ? fopen( $file, 'rb' ) : null;
+		if ( false === $in ) {
+			throw new ToolError( 'could not read the spool' );
+		}
+		$buf = [ 'e' => '', 'w' => '' ];
+		while ( null !== $in && false !== ( $line = fgets( $in ) ) ) {
+			list( $class, $type, $entry ) = json_decode( $line, true );
+			if ( ! isset( $this->declared[ $class ] ) ) {
+				$key          = 'ERROR' === $type ? 'e' : 'w';
+				$buf[ $key ] .= $entry;
+				$this->comps[ $idx ][ 'e' === $key ? 'errors' : 'warnings' ]++;
+			}
+		}
+		if ( null !== $in ) {
+			fclose( $in );
+			@unlink( $file );
+		}
+		foreach ( $buf as $key => $data ) {
+			if ( '' !== $data ) {
+				$this->append( $this->work . "/c$idx.$key", $data );
+			}
+		}
+	}
+
 	/** Report keys after not_checked: the WordPress installs and, for a caller that sets COMPAT_SERVED, the old releases left out. */
 	private function reportTail(): array {
 		$tail = [ 'wordpress_installs' => [] ];
@@ -2209,7 +2318,7 @@ final class Scanner {
 
 		$cmd = [
 			PHP_BINARY, '-d', 'memory_limit=' . $memory, '-d', 'display_errors=stderr', '-d', 'log_errors=0',
-			'-d', 'short_open_tag=' . (int) $this->cfg['short_tags'],
+			'-d', 'short_open_tag=' . (int) $this->short,
 			PHPCS_BIN,
 			'--standard=' . ( 'php' === $this->cfg['site_type'] ? 'PHPCompatibility' : 'PHPCompatibilityWP' ) . ',' . SNIFFS_DIR,
 			'--runtime-set', 'testVersion', $this->cfg['version'],
@@ -2296,8 +2405,9 @@ final class Scanner {
 	}
 
 	/**
-	 * `php -l` over a batch, then each failing file alone: PHPCompatibility misses some parse errors (`#[` before PHP 8, an unclosed comment).
-	 * Not for targets before 8.0 (PHP 8.4 rejects their syntax), nor for files with text before the tag and no template name.
+	 * `php -l` with the target's PHP over a batch, then each failing file alone: PHPCompatibility misses some parse errors (`#[`
+	 * before PHP 8, an unclosed comment). Not for targets before 8.0 (none in the image), nor files with text before the tag and
+	 * no template name.
 	 *
 	 * @return array<int,array{0:int,1:string}|string> By batch key, the files that fail: [ line, message ] or a not_checked reason.
 	 */
@@ -2311,8 +2421,12 @@ final class Scanner {
 		if ( ! $paths || version_compare( $this->cfg['version'], '8.0', '<' ) ) {
 			return [];
 		}
-		$res = $this->lintRun( array_values( $paths ), (float) $this->cfg['file_timeout'] );
-		if ( 0 === $res['rc'] ) {
+		if ( ! is_file( $this->lintPhp() ) ) {
+			throw new ToolError( 'no PHP ' . $this->cfg['version'] . ' in the image to lint with' );
+		}
+		// Before 8.3 `php -l` reads only its first file, so each file is linted alone.
+		$batched = version_compare( $this->cfg['version'], '8.3', '>=' );
+		if ( $batched && 0 === $this->lintRun( array_values( $paths ), (float) $this->cfg['file_timeout'] )['rc'] ) {
 			return [];
 		}
 		$failed = [];
@@ -2323,7 +2437,7 @@ final class Scanner {
 			}
 			if ( 0 !== $res['rc'] ) {
 				$result = $this->lintResult( $res, $real );
-				if ( is_array( $result ) && $this->loadedOnlyAbove( $real ) ) {
+				if ( is_array( $result ) && $this->loadedOnlyAbove( $real, $batch[ $k ]['path'] ) ) {
 					continue; // PHP never parses it on the target, so PHPCS checks it as usual.
 				}
 				// Not named as code (a `.stub`, a template): the file may never run as PHP, so its failure can't prove a break.
@@ -2334,71 +2448,98 @@ final class Scanner {
 	}
 
 	/**
-	 * Whether the code beside a file loads it only above the target, as Symfony's polyfills load bootstrap85.php.
-	 * Every string naming it there must sit in `if ( \PHP_VERSION_ID >= N ) { require __DIR__ . '/name'; }`, N above the target.
+	 * Whether the code beside a file in a Composer package loads it only above the target, as Symfony's polyfills load bootstrap85.php.
+	 * Every string naming it there must sit in `if ( <version test> ) { [return] require __DIR__ . '/name'; }`, the test
+	 * holding only above the target; a code file beside it that can't be read may name it too.
 	 */
-	private function loadedOnlyAbove( string $real ): bool {
+	private function loadedOnlyAbove( string $real, string $path ): bool {
+		// App code may load it from anywhere; a package is loaded through its own files.
+		if ( ! $this->inPackage( $path ) ) {
+			return false;
+		}
 		$dir  = dirname( $real );
 		$name = basename( $real );
 		// Read once per directory: a flat legacy dir can have hundreds of files the lint fails.
-		$this->loads[ $dir ] = $this->loads[ $dir ] ?? $this->loadsIn( $dir );
+		if ( ! array_key_exists( $dir, $this->loads ) ) {
+			$this->loads[ $dir ] = $this->loadsIn( $dir, $path );
+		}
 		$above = 0;
 		$all   = 0;
-		foreach ( $this->loads[ $dir ] as $file => $names ) {
+		foreach ( (array) $this->loads[ $dir ] as $file => $names ) {
 			if ( $file !== $name && isset( $names[ $name ] ) ) {
 				$above += $names[ $name ][0];
 				$all   += $names[ $name ][1];
 			}
 		}
-		return $above > 0 && $above === $all;
+		return null !== $this->loads[ $dir ] && $above > 0 && $above === $all;
 	}
 
-	/** @return array<string,array<string,int[]>> Per code file here, the code file names its strings end in: [ required only above the target, all ]. */
-	private function loadsIn( string $dir ): array {
-		list( $major, $minor ) = explode( '.', $this->cfg['version'] );
-		$target = $major * 10000 + $minor * 100;
-		$gate   = '/\bif \( \\\\?PHP_VERSION_ID >= ([1-9][0-9]*) \) \{ (?:return )?(?:require|include)(?:_once)? __DIR__ \. ([\'"])\/([^\/\'"]+)\2 ; \}/';
-		$loads  = [];
+	/** @return array<string,array<string,int[]>>|null Per code file here, the code file names its strings end in: [ loaded only above the target, all ]. */
+	private function loadsIn( string $dir, string $path ): ?array {
+		$above = Guard::target( $this->cfg['version'] )[1];
+		$loads = [];
 		foreach ( (array) $this->readDir( $dir ) as $file ) {
-			$tokens = $this->isPhpName( $file ) ? code_tokens( $dir . '/' . $file ) : [];
-			foreach ( $tokens as list( $id, $text ) ) {
+			if ( ! $this->isPhpName( $file ) ) {
+				continue;
+			}
+			if ( microtime( true ) >= $this->deadline ) {
+				throw $this->timedOutAt( $path );
+			}
+			$tokens = code_tokens( $dir . '/' . $file );
+			if ( null === $tokens ) {
+				return null;
+			}
+			foreach ( $tokens as $i => list( $id, $text ) ) {
 				$named = basename( trim( $text, '\'"' ) );
 				if ( in_array( $id, [ T_CONSTANT_ENCAPSED_STRING, T_ENCAPSED_AND_WHITESPACE ], true ) && $this->isPhpName( $named ) ) {
-					$loads[ $file ][ $named ] = [ $loads[ $file ][ $named ][0] ?? 0, ( $loads[ $file ][ $named ][1] ?? 0 ) + 1 ];
-				}
-			}
-			preg_match_all( $gate, implode( ' ', array_column( $tokens, 1 ) ), $gates, PREG_SET_ORDER );
-			foreach ( $gates as $m ) {
-				if ( (int) $m[1] > $target ) {
-					$loads[ $file ][ $m[3] ][0]++;
+					$count = $loads[ $file ][ $named ] ?? [ 0, 0 ];
+
+					$loads[ $file ][ $named ] = [ $count[0] + (int) $this->gatedAbove( $tokens, $i, $above ), $count[1] + 1 ];
 				}
 			}
 		}
 		return $loads;
 	}
 
+	/** Whether the string at $i is the `'/name'` of `if ( <test> ) { [return] require|include[_once] __DIR__ . '/name'; }`, the test holding only from $above on. */
+	private function gatedAbove( array $tokens, int $i, int $above ): bool {
+		$text = static function ( $at ) use ( $tokens ) {
+			return $tokens[ $at ][1] ?? '';
+		};
+		$load = in_array( $tokens[ $i - 3 ][0] ?? null, [ T_REQUIRE, T_REQUIRE_ONCE, T_INCLUDE, T_INCLUDE_ONCE ], true );
+		if ( ! $load || ! preg_match( '#^([\'"])/[^/\'"]+\1$#', $text( $i ) ) || [ '.', ';', '}' ] !== [ $text( $i - 1 ), $text( $i + 1 ), $text( $i + 2 ) ] ) {
+			return false;
+		}
+		$j = T_RETURN === ( $tokens[ $i - 4 ][0] ?? null ) ? $i - 5 : $i - 4;
+		if ( T_DIR !== ( $tokens[ $i - 2 ][0] ?? null ) || [ '{', ')' ] !== [ $text( $j ), $text( $j - 1 ) ] ) {
+			return false;
+		}
+		// Back to the condition's opening parenthesis.
+		for ( $k = $j - 2, $depth = 0; $k >= 0 && ( '(' !== $text( $k ) || $depth > 0 ); $k-- ) {
+			$depth += ( ')' === $text( $k ) ) - ( '(' === $text( $k ) );
+		}
+		$range = $k > 0 && T_IF === $tokens[ $k - 1 ][0] ? Guard::range( array_column( array_slice( $tokens, $k + 1, $j - $k - 2 ), 1 ) ) : null;
+		return null !== $range && $range[0] >= $above;
+	}
+
+	private function lintPhp(): string {
+		return PHP_DIR . '/' . $this->cfg['version'] . '/php';
+	}
+
 	private function lintRun( array $paths, float $cap ): array {
 		$err  = $this->work . '/lint.err';
-		$args = [ '-d', 'memory_limit=' . $this->cfg['retry_memory'], '-d', 'display_errors=stderr', '-d', 'log_errors=0' ];
+		$args = [ '-n', '-d', 'memory_limit=' . $this->cfg['retry_memory'], '-d', 'display_errors=stderr', '-d', 'log_errors=0' ];
 		// Fatal errors only: a deprecation PHP prints while compiling would come before the one line lintResult() reads.
 		$args = array_merge( $args, [ '-d', 'error_reporting=' . ( E_ERROR | E_PARSE | E_CORE_ERROR | E_COMPILE_ERROR ) ] );
-		// Functions PHP added after the target don't exist there: disabled, declaring one is no error, and the lint goes on.
-		$later = array_filter(
-			native_since(),
-			function ( $since ) {
-				return version_compare( $this->cfg['version'], $since, '<' );
-			}
-		);
-		$args  = array_merge( $args, [ '-d', 'disable_functions=' . implode( ',', array_keys( $later ) ) ] );
-		// The site's setting (EE's images turn it off): on, PHP parses a template's `<?xml` as code.
-		$cmd = array_merge( [ PHP_BINARY, '-d', 'short_open_tag=' . (int) $this->cfg['short_tags'] ], $args, [ '-l' ], $paths );
+		// The files' setting (EE's images turn it off): on, PHP parses a template's `<?xml` as code.
+		$cmd = array_merge( [ $this->lintPhp(), '-d', 'short_open_tag=' . (int) $this->short ], $args, [ '-l' ], $paths );
 		$res = $this->runTimed( $cmd, $cap, [ 0 => [ 'file', '/dev/null', 'r' ], 1 => [ 'file', '/dev/null', 'w' ], 2 => [ 'file', $err, 'w' ] ] );
 
 		$res['stderr'] = $res['timeout'] ? '' : (string) file_get_contents( $err, false, null, 0, 65536 );
 		return $res;
 	}
 
-	/** @return array{0:int,1:string}|string The finding, or `unparseable` where this PHP's verdict isn't the target's. */
+	/** @return array{0:int,1:string}|string The finding, or why the file isn't checked. */
 	private function lintResult( array $res, string $real ) {
 		if ( $res['capped'] ) {
 			return 'timeout';
@@ -2411,12 +2552,6 @@ final class Scanner {
 		}
 		// The path PHP appends to the message, not the one in its note on the earlier declaration.
 		$text = (string) preg_replace( '/ in ' . preg_quote( $real, '/' ) . '(?=(?: on line \d+)?$)/', '', trim( $res['stderr'] ) );
-		// A redeclared function parsed, so it is a finding on any target.
-		$redeclare = (bool) preg_match( '/^Fatal error: Cannot redeclare (?:function )?\w+\(\)/', $text );
-		$newer     = ! $redeclare && version_compare( $this->cfg['version'], PHP_MAJOR_VERSION . '.' . PHP_MINOR_VERSION, '>' );
-		if ( $newer || ( '8.0' === $this->cfg['version'] && preg_match( RESERVED_AFTER_80, $text ) ) ) {
-			return 'unparseable';
-		}
 		preg_match( '/^(.*?)(?: on line (\d+))?$/s', $text, $m );
 		return [ (int) ( $m[2] ?? 0 ), $m[1] ];
 	}
@@ -2577,7 +2712,7 @@ final class ReportReader {
 		return null === $this->next ? null : $this->next['f'];
 	}
 
-	/** @return array{f:string,n:int,u:int} */
+	/** @return array{f:string,n:int,u:int,d:string[]} */
 	public function take(): array {
 		$this->skipMessages();
 		$block         = $this->next;
@@ -2662,7 +2797,11 @@ final class ReportReader {
 		if ( false === $name ) {
 			return null;
 		}
-		return [ 'f' => $name, 'n' => $h['n'], 'u' => $h['u'] ? 1 : 0 ];
+		$declared = $h['d'] ?? [];
+		if ( ! is_array( $declared ) || array_filter( $declared, 'is_string' ) !== $declared ) {
+			return null;
+		}
+		return [ 'f' => $name, 'n' => $h['n'], 'u' => $h['u'] ? 1 : 0, 'd' => $declared ];
 	}
 
 	private function decode( ?string $line ): ?array {
@@ -2670,7 +2809,8 @@ final class ReportReader {
 			return null;
 		}
 		$m = json_decode( $line, true, 4, JSON_INVALID_UTF8_SUBSTITUTE );
-		if ( ! is_array( $m ) || 5 !== count( $m ) || ! is_int( $m[0] ) || ! is_string( $m[2] ) || ! is_string( $m[3] ) || ! is_string( $m[4] ) ) {
+		// A sixth item is the class a new-class finding names.
+		if ( ! is_array( $m ) || ! in_array( count( $m ), [ 5, 6 ], true ) || ! is_int( $m[0] ) || ! is_string( $m[2] ) || ! is_string( $m[3] ) || ! is_string( $m[4] ) || ! is_string( $m[5] ?? '' ) ) {
 			return null;
 		}
 		return $m;
@@ -2894,10 +3034,10 @@ function mount_path( string $path, string $what ): string {
 
 /**
  * An install's version: exactly one `$wp_version = '…';` or `"…"` line holding a plain version of at most 64 characters
- * (EE prints it as given), else '' (unknown).
+ * (EE prints it as given), else '' (unknown), as when version.php resolves outside the roots (null).
  */
-function wp_version( string $dir, callable $tick ): string {
-	$fh = open_regular( $dir . '/wp-includes/version.php' );
+function wp_version( ?string $file, callable $tick ): string {
+	$fh = null === $file ? null : open_regular( $file );
 	if ( null === $fh ) {
 		return '';
 	}
@@ -2942,23 +3082,16 @@ function lines( $fh, callable $tick ): Generator {
 	}
 }
 
-/** @return array<string,string> Functions PHP added since 8.1, by version, as the scanner's PHPCS sniff reads them too. */
-function native_since(): array {
-	static $since = null;
-	$since = $since ?? require TOOL_DIR . '/src/native-functions.php';
-	return $since;
-}
-
-/** @return array<int,array{0:int|string,1:string}> A code file's tokens without whitespace and comments; [] when it can't be read or is over 1 MiB. */
-function code_tokens( string $path ): array {
+/** @return array<int,array{0:int|string,1:string}>|null A code file's tokens without whitespace and comments; null when it can't be read or is over 1 MiB. */
+function code_tokens( string $path ): ?array {
 	$fh = open_regular( $path );
 	if ( null === $fh ) {
-		return [];
+		return null;
 	}
-	$code = (string) fread( $fh, 1048577 );
+	$code = fread( $fh, 1048577 );
 	fclose( $fh );
-	if ( strlen( $code ) > 1048576 ) {
-		return [];
+	if ( false === $code || strlen( $code ) > 1048576 ) {
+		return null;
 	}
 	$tokens = [];
 	foreach ( token_get_all( $code ) as $token ) {
@@ -3017,7 +3150,7 @@ function parse_args( array $argv, array &$cfg ): void {
 	}
 }
 
-/** COMPAT_SERVED, COMPAT_REQUIRE, COMPAT_EXTRA_ROOTS, COMPAT_WP_SUPPORTED and COMPAT_SHORT_OPEN_TAG: what EE tells the scanner about the site. */
+/** COMPAT_SERVED, COMPAT_REQUIRE, COMPAT_EXTRA_ROOTS, COMPAT_WP_SUPPORTED and COMPAT_SHORT_OPEN_TAG(_LOCKED): what EE tells the scanner about the site. */
 function parse_contract_env( array &$cfg ): void {
 	// False when absent: a v3.11.1 call, unlike an empty value.
 	$cfg['served'] = getenv( 'COMPAT_SERVED' );
@@ -3038,6 +3171,11 @@ function parse_contract_env( array &$cfg ): void {
 		throw new BadArgs( 'COMPAT_SHORT_OPEN_TAG must be 0 or 1' );
 	}
 	$cfg['short_tags']   = '1' === $short;
+	$locked              = (string) getenv( 'COMPAT_SHORT_OPEN_TAG_LOCKED' );
+	if ( ! in_array( $locked, [ '', '0', '1' ], true ) ) {
+		throw new BadArgs( 'COMPAT_SHORT_OPEN_TAG_LOCKED must be 0 or 1' );
+	}
+	$cfg['short_locked'] = '1' === $locked;
 	$supported           = (string) getenv( 'COMPAT_WP_SUPPORTED' );
 	$cfg['wp_supported'] = '' === $supported ? [] : explode( ',', $supported );
 	foreach ( $cfg['wp_supported'] as $branch ) {

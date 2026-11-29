@@ -79,10 +79,14 @@ foreach ( $m['checked'] as $p ) {
 	}
 	$inodes[ $st['dev'] . ':' . $st['ino'] ] = true;
 }
-// Only phars are information (by the name walked or the target's), never a directory or other code.
+// Only phars (by the name walked or the target's) and generator templates in Composer packages are information.
+$template = static function ( string $p ): bool {
+	$vendor = preg_match( '#^(.*)/vendor/[^/]+/[^/]+/(?:[^/]+/)*(?:stubs|templates)/(?:[^/]+/)*[^/]+\.(?:stub|tpl)\z#i', $p, $v ) ? $v[1] . '/vendor' : null;
+	return null !== $vendor && ( is_file( "$vendor/composer/installed.json" ) || is_file( "$vendor/autoload.php" ) );
+};
 foreach ( $m['information'] as $p ) {
-	if ( ! is_file( $p ) || ! ( preg_match( $m['phar_regex'], $p ) || preg_match( $m['phar_regex'], (string) realpath( $p ) ) ) ) {
-		$problems[] = "information entry not a phar: $p";
+	if ( ! is_file( $p ) || ! ( preg_match( $m['phar_regex'], $p ) || preg_match( $m['phar_regex'], (string) realpath( $p ) ) || $template( $p ) ) ) {
+		$problems[] = "information entry not a phar or package template: $p";
 	}
 }
 $ncDirs  = [];

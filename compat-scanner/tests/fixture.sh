@@ -1332,6 +1332,8 @@ shorttag_fixture() {
 	printf '<html>\n<? $x = each( $a ); ?>\n</html>\n' > "$h/short.php"
 	mkdir -p "$h/views" && printf '<? $y = each( $b ); ?>\n' > "$h/views/short.tpl"
 	printf '<?xml version="1.0"?>\n<schema/>\n' > "$h/views/schema.xsd"
+	# Short tags on, only an XML declaration (`<?xml` and a space) is text: `<?xmlwriter_open_memory();` runs.
+	printf '<?xmlwriter_open_memory(); $z = each( $c ); ?>\n' > "$h/views/xmlcall.tpl"
 	chmod -R a+rX "$1"
 }
 
@@ -1354,7 +1356,8 @@ nativetables_fixture() {
 # polyfill_fixture <app-dir>: a php site vendoring real symfony/polyfill files (tests/symfony-polyfill, MIT): stubs that declare only below a PHP version, and polyfill-uuid's bootstrap85.php, which only PHP 8.5 loads; and look-alikes PHP would load: a reserved namespace declaring a native name, a stub gated a version too late, that bootstrap85.php required unconditionally or from 8.4.
 polyfill_fixture() {
 	local v="$1/htdocs/vendor" d
-	mkdir -p "$v/symfony" && cp -R "$HERE/symfony-polyfill/." "$v/symfony/"
+	mkdir -p "$v/symfony" "$v/composer" && cp -R "$HERE/symfony-polyfill/." "$v/symfony/"
+	echo '{"packages":[]}' > "$v/composer/installed.json"
 	php_file "$v/acme/random/Engine.php" 'namespace Random;
 class Engine {}'
 	php_file "$v/acme/pdo/Mysql.php" 'namespace Pdo;
@@ -1377,5 +1380,141 @@ require __DIR__ . '/bootstrap85.php';"
 if ( \\PHP_VERSION_ID >= 80500 ) {
 	require __DIR__ . '/bootstrap85.php';
 }"
+	# A gate that 8.4.1 passes, a version_compare() gate, and siblings the gate check can't read.
+	for d in gate841 gatevc bigsib unreadsib; do mkdir -p "$v/acme/$d" && cp "$HERE/symfony-polyfill/polyfill-uuid/bootstrap85.php" "$v/acme/$d/"; done
+	php_file "$v/acme/gate841/bootstrap.php" "if ( \\PHP_VERSION_ID >= 80401 ) {
+	require __DIR__ . '/bootstrap85.php';
+}"
+	php_file "$v/acme/gatevc/bootstrap.php" "if ( version_compare( PHP_VERSION, '8.5', '>=' ) ) {
+	require __DIR__ . '/bootstrap85.php';
+}"
+	for d in bigsib unreadsib; do
+		php_file "$v/acme/$d/bootstrap.php" "if ( \\PHP_VERSION_ID >= 80500 ) {
+	require __DIR__ . '/bootstrap85.php';
+}"
+	done
+	{ printf '<?php\n'; head -c 1100000 /dev/zero | tr '\0' ' '; printf "\nrequire __DIR__ . '/bootstrap85.php';\n"; } > "$v/acme/bigsib/load.php"
+	php_file "$v/acme/unreadsib/load.php" "require __DIR__ . '/bootstrap85.php';"
+	# A gate naming a file that isn't code.
+	php_file "$v/acme/gatetxt/bootstrap.php" "if ( \\PHP_VERSION_ID >= 80500 ) {
+	require __DIR__ . '/notes.txt';
+}"
+	printf '<?php\n$x = 1 |> strlen(...);\n' > "$v/acme/gatetxt/broken.php"
+	chmod -R a+rX "$1"
+	chmod 0 "$v/acme/unreadsib/load.php"
+}
+# Syntax only some targets reject, also inside a file whose code runs only below the target.
+targetlint_fixture() {
+	local h="$1/htdocs"
+	php_file "$h/globals.php" 'function p_g() { $GLOBALS = []; }'
+	php_file "$h/statics.php" 'function p_s() { static $a; static $a; }'
+	php_file "$h/readonly.php" 'class Readonly {}'
+	php_file "$h/newro.php" '$x = new Readonly();'
+	php_file "$h/inert.php" 'if ( \PHP_VERSION_ID < 80000 ) {
+	function p_i() { $GLOBALS = []; }
+}'
+	chmod -R a+rX "$1"
+}
+# Code generator templates in Composer packages, and the same names outside a Composer vendor dir.
+pkgtpl_fixture() {
+	local h="$1/htdocs"
+	mkdir -p "$h/vendor/composer" && echo '{"packages":[]}' > "$h/vendor/composer/installed.json"
+	php_file "$h/vendor/laravel/framework/src/Illuminate/Foundation/Console/stubs/model.stub" 'namespace {{ namespace }};
+
+class {{ class }} extends Model {}'
+	php_file "$h/vendor/phpunit/phpunit/src/Framework/MockObject/Generator/templates/proxied_method.tpl" '{modifier} function {reference}{method_name}({arguments_decl}){return_declaration} {}'
+	php_file "$h/lib/stubs/model.stub" 'namespace {{ namespace }};'
+	php_file "$h/vendor/acme/x/views/page.tpl" 'echo 1 |> strlen(...);'
+	php_file "$h/index.php" 'echo 1;'
+	chmod -R a+rX "$1"
+}
+# symfony/polyfill's old unguarded stubs, its current guarded Attribute, and a site's own Attribute.
+oldstubs_fixture() {
+	local v="$1/htdocs/vendor/symfony"
+	php_file "$v/polyfill-php80/Resources/stubs/ValueError.php" 'class ValueError extends Error {}'
+	php_file "$v/polyfill-php80/Resources/stubs/Attribute.php" '#[Attribute(Attribute::TARGET_CLASS)]
+final class Attribute {}'
+	php_file "$v/polyfill-php81/Resources/stubs/ReturnTypeWillChange.php" '#[Attribute(Attribute::TARGET_METHOD)]
+final class ReturnTypeWillChange {}'
+	php_file "$1/htdocs/vendor/acme/attr/Attribute.php" 'if ( \PHP_VERSION_ID < 80000 ) {
+	final class Attribute {}
+}'
+	php_file "$1/htdocs/app/Attribute.php" 'final class Attribute {}'
+	chmod -R a+rX "$1"
+}
+# Classes PHP added later that the site declares itself where that runs on the target, and ones it doesn't.
+declared_fixture() {
+	local h="$1/htdocs"
+	php_file "$h/vendor/symfony/polyfill-php83/Resources/stubs/DateError.php" 'if ( \PHP_VERSION_ID < 80300 ) {
+	class DateError extends Error {}
+}'
+	php_file "$h/vendor/symfony/polyfill-php83/Resources/stubs/DateRangeError.php" 'if ( \PHP_VERSION_ID < 80300 ) {
+	class DateRangeError extends DateError {}
+}'
+	php_file "$h/app/use.php" '$e = new DateRangeError();'
+	php_file "$h/app/fiber.php" '$f = new Fiber( function () {} );'
+	php_file "$h/app/late.php" 'if ( \PHP_VERSION_ID >= 80100 ) {
+	class Fiber {}
+}'
+	php_file "$h/app/inner.php" 'function p_d() {
+	class Fiber {}
+}'
+	chmod -R a+rX "$1"
+}
+# Code a file runs before or around the version test the rest of it is wrapped in.
+inertedge_fixture() {
+	local h="$1/htdocs"
+	php_file "$h/left.php" 'if ( each( $a ) && \PHP_VERSION_ID < 80000 ) {
+}'
+	printf '<?php use Foo\\Bar ?>\n<?php each( $a ); if ( \\PHP_VERSION_ID < 80000 ) { }\n' > "$h/closetag.php"
+	php_file "$h/right.php" 'if ( \PHP_VERSION_ID < 80000 && each( $a ) ) {
+}'
+	chmod -R a+rX "$1"
+}
+# short_open_tag set by .user.ini files: the doc root's applies below it and to code beside it, a deeper one below itself.
+shortini_fixture() {
+	local h="$1/htdocs"
+	mkdir -p "$h" && printf 'short_open_tag = On\n' > "$h/.user.ini"
+	printf '<html>\n<? $x = each( $a ); ?>\n' > "$h/on.php"
+	mkdir -p "$h/off" && printf 'short_open_tag = Off\n' > "$h/off/.user.ini"
+	printf '<html>\n<? $x = each( $a ); ?>\n' > "$h/off/quiet.php"
+	mkdir -p "$1/lib" && printf '<html>\n<? $x = each( $a ); ?>\n' > "$1/lib/beside.php"
+	chmod -R a+rX "$1"
+}
+# wp-includes/version.php linked to a file outside /var/www and the extra roots.
+wpverout_fixture() {
+	local h="$1/app/htdocs"
+	wp_core "$h" 6.8.3
+	php_file "$1/outside/version.php" "\$wp_version = '6.9.1';"
+	rm -f "$h/wp-includes/version.php" && ln -s /srv/outside/version.php "$h/wp-includes/version.php"
+	chmod -R a+rX "$1"
+}
+# App code (no Composer package) that a sibling loads behind a version gate and public/index.php loads always.
+appgate_fixture() {
+	local h="$1/htdocs"
+	mkdir -p "$h/lib" && cp "$HERE/symfony-polyfill/polyfill-uuid/bootstrap85.php" "$h/lib/"
+	php_file "$h/lib/bootstrap.php" "if ( \\PHP_VERSION_ID >= 80500 ) {
+	require __DIR__ . '/bootstrap85.php';
+}"
+	php_file "$h/public/index.php" "require __DIR__ . '/../lib/bootstrap85.php';"
+	chmod -R a+rX "$1"
+}
+# A file that fails the lint, with many big code files beside it for the bootstrap check to read.
+slowsib_fixture() {
+	local v="$1/htdocs/vendor" i
+	mkdir -p "$v/composer" "$v/acme/slow" && echo '{"packages":[]}' > "$v/composer/installed.json"
+	cp "$HERE/symfony-polyfill/polyfill-uuid/bootstrap85.php" "$v/acme/slow/a.php"
+	{ printf '<?php\n'; awk 'BEGIN { for ( i = 0; i < 110000; i++ ) print "$a = 1;" }'; } > "$v/acme/slow/s01.php"
+	for i in $(seq 2 40); do ln "$v/acme/slow/s01.php" "$v/acme/slow/s$(printf %02d "$i").php"; done
+	chmod -R a+rX "$1"
+}
+# shortiniwp_fixture <app-dir> <flat|release>: WordPress whose .user.ini turns short tags on, in htdocs or a release behind `current`.
+shortiniwp_fixture() {
+	local h="$1/htdocs"
+	if [ "$2" = release ]; then mkdir -p "$h/releases/1" && ln -s releases/1 "$h/current" && h="$h/releases/1"; fi
+	wp_core "$h" 6.8.3
+	printf 'short_open_tag = On\n' > "$h/.user.ini"
+	php_file "$h/wp-content/plugins/p/p.php" '/* Plugin Name: P */'
+	printf '<html>\n<? $x = each( $a ); ?>\n' > "$h/wp-content/plugins/p/view.php"
 	chmod -R a+rX "$1"
 }

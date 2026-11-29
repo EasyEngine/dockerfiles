@@ -994,7 +994,7 @@ $templates = [
 	nc( 'plugin', 'p', null, 'views/unclosed.tpl', 'php_tag' ),
 ];
 eq( $li['not_checked'] ?? null, $templates, 'lint: a template with text before its tag that fails the lint can\'t be confirmed' );
-// A function PHP adds is fatal to declare from that version on: by the lint up to the scanner's PHP, by a sniff above it.
+// A function PHP adds is fatal to declare from that version on: the target's own lint says so where PHP binds it at compile time, the sniff elsewhere.
 $lint     = 'CompatScanner.Syntax.ParseError';
 $sniff    = 'CompatScanner.Functions.NativeDeclared.Found';
 $always   = [ "poly.php:$lint", "polytwice.php:$lint", "strlen.php:$lint", "twice.php:$lint" ];
@@ -1003,14 +1003,14 @@ $class83  = [ "override.php:$csniff", "stublate.php:$csniff", "unitenum.php:$csn
 // A file whose only code is a block the target skips runs nothing there: stublate.php from 8.4, verhigh.php at 8.6.
 $class84  = [ "override.php:$csniff", "unitenum.php:$csniff" ];
 $class85  = array_merge( $class84, [ "nodiscard.php:$csniff" ] );
-$no_guard = [ "defined.php:$sniff", "iftrue.php:$sniff", "nested.php:$sniff", "nsbrace.php:$sniff", "other.php:$sniff", "try.php:$sniff" ];
+$no_guard = [ "defined.php:$sniff", "iftrue.php:$sniff", "nested.php:$sniff", "nsbrace.php:$lint", "other.php:$sniff", "try.php:$sniff" ];
 // A top-level function is bound when PHP compiles the file, so an early return on the version comes too late.
-$no_guard = array_merge( $no_guard, [ "earlyver.php:$sniff", "verhigh.php:$sniff" ] );
+$no_guard = array_merge( $no_guard, [ "earlyver.php:$lint", "verhigh.php:$sniff" ] );
 $by_ver   = [
 	'8.3' => array_merge( $always, $class83 ),
 	'8.4' => array_merge( [ "find.php:$lint", "legacy.php:$lint" ], $always, $class84 ),
-	'8.5' => array_merge( [ "find.php:$lint", "first.php:$sniff", "legacy.php:$lint" ], $always, $no_guard, $class85 ),
-	'8.6' => array_merge( [ "clamp.php:$sniff", "find.php:$lint", "first.php:$sniff", "legacy.php:$lint" ], $always, array_diff( $no_guard, [ "verhigh.php:$sniff" ] ), $class85 ),
+	'8.5' => array_merge( [ "find.php:$lint", "first.php:$lint", "legacy.php:$lint" ], $always, $no_guard, $class85 ),
+	'8.6' => array_merge( [ "clamp.php:$lint", "find.php:$lint", "first.php:$lint", "legacy.php:$lint" ], $always, array_diff( $no_guard, [ "verhigh.php:$sniff" ] ), $class85 ),
 ];
 foreach ( $by_ver as $v => $want ) {
 	sort( $want );
@@ -1025,9 +1025,10 @@ foreach ( [ 'history', 'history-83' ] as $name ) {
 	$quoted = [ counts( $name ), report( $name )['not_checked'] ?? null ];
 	eq( $quoted, [ [ 'ok', true, 0, 3, 0 ], [] ], "$name: a shell history and a script quoting <?php are no entry" );
 }
-$l85 = [ counts( 'lint-85' ), array_column( report( 'lint-85' )['not_checked'] ?? [], 'reason' ) ];
-$what = 'lint-85: above the scanner\'s PHP a lint failure is unparseable, not an error';
-eq( $l85, [ [ 'ok', null, 0, 4, 6 ], array_fill( 0, 6, 'unparseable' ) ], $what );
+$l85  = report( 'lint-85' );
+$got  = [ counts( 'lint-85' ), finding_files( $l85 ), $l85['not_checked'] ?? null ];
+$what = 'lint-85: PHP 8.5 lints at 8.5, where the pipe operator parses';
+eq( $got, [ [ 'ok', false, 2, 7, 3 ], [ 'plugin:p::attr.php', 'plugin:p::unclosed.php' ], $templates ], $what );
 $l74 = report( 'lint-74' );
 $l74sources = array_column( comp_of( $l74, 'plugin', 'p' )['findings'] ?? [], 'source' );
 eq( [ in_array( 'CompatScanner.Syntax.ParseError', $l74sources, true ), array_column( $l74['not_checked'] ?? [], 'file' ) ], [ false, [ 'views/broken.tpl' ] ], 'lint-74: targets before 8.0 aren\'t linted (broken.tpl is PHPCS\'s own unparseable)' );
@@ -1037,21 +1038,20 @@ $ln_tags = [ nc( 'directory', 'vendor', null, 'phpunit/templates/method.tpl', 'p
 foreach ( [ 'php3', 'php4', 'php6', 'php8', 'phps', 'pht', 'thtml', 'view', 'xhtml' ] as $e ) {
 	$ln_tags[] = nc( 'directory', 'views', null, "header.$e", 'php_tag' );
 }
+// PHP 8.4 reserves `readonly` and `never` as names; PHP 8.0 doesn't.
 $ln_reserved = [ 'other:::nv.php', 'other:::nw.php', 'other:::ro.php' ];
 foreach ( [ 'lintnames' => $ln_reserved, 'lintnames-80' => [] ] as $name => $reserved ) {
 	$r   = report( $name );
 	$got = [ finding_files( $r ), array_values( array_filter( $r['not_checked'] ?? [], static function ( $e ) { return 'php_tag' === $e['reason']; } ) ) ];
 	eq( $got, [ array_merge( [ 'other:::broken.php' ], $reserved, [ 'other:::tw.php' ] ), $ln_tags ], "$name: lint failures of non-code names are php_tag" );
 }
-$ln80 = array_column( array_filter( report( 'lintnames-80' )['not_checked'] ?? [], static function ( $e ) { return 'unparseable' === $e['reason']; } ), 'file' );
-eq( $ln80, [ 'nv.php', 'nw.php', 'ro.php' ], 'lintnames-80: names PHP 8.0 takes but 8.4 reserves can\'t be confirmed' );
 $tw = comp_of( report( 'lintnames' ), 'other', '' )['findings'] ?? [];
 eq( end( $tw )['message'] ?? null, 'Fatal error: Cannot redeclare function p_tw() (previously declared in /var/www/htdocs/tw.php:2)', 'lintnames: the lint message keeps the earlier declaration\'s place' );
 
 // Each guard shape at 8.5: reported exactly as the table says, never quiet where PHP fails, and PHP 8.5.0 agrees.
 $reported = [];
 foreach ( comp_of( report( 'guards' ), 'directory', 'g' )['findings'] ?? [] as $f ) {
-	if ( preg_match( '/^CompatScanner\.(?:Functions|Classes)\.NativeDeclared\./', $f['source'] ) ) {
+	if ( preg_match( '/^CompatScanner\.(?:(?:Functions|Classes)\.NativeDeclared\.|Syntax\.ParseError\z)/', $f['source'] ) ) {
 		$reported[ basename( $f['file'], '.php' ) ] = true;
 	}
 }
@@ -1064,9 +1064,9 @@ foreach ( require '/t/guards.php' as list( $id, $php, $scanner ) ) {
 eq( [ $wrong, report( 'guards' )['not_checked'] ?? null ], [ [], [] ], 'guards: each shape reported exactly as tests/guards.php says' );
 eq( trim( raw( 'guards.truth' ) ), 'checked', 'guards: PHP 8.5.0 runs exactly the shapes tests/guards.php says it runs' );
 
-// PHP 8.0's names from 8.0 on, the date extension's 8.3 classes from 8.3; not Attribute, which symfony/polyfill-php80 declares unguarded.
-$nt80 = [ 'other:::contains.php', 'other:::starts.php', 'other:::stringable.php', 'other:::valueerror.php' ];
-foreach ( [ '7.4' => [], '8.0' => $nt80, '8.3' => array_merge( [ 'other:::contains.php', 'other:::dateerror.php' ], array_slice( $nt80, 1 ) ) ] as $v => $want ) {
+// PHP 8.0's names from 8.0 on, the date extension's 8.3 classes from 8.3.
+$nt80 = [ 'other:::attribute.php', 'other:::contains.php', 'other:::starts.php', 'other:::stringable.php', 'other:::valueerror.php' ];
+foreach ( [ '7.4' => [], '8.0' => $nt80, '8.3' => array_merge( [ 'other:::attribute.php', 'other:::contains.php', 'other:::dateerror.php' ], array_slice( $nt80, 2 ) ) ] as $v => $want ) {
 	eq( finding_files( report( "nativetables-$v" ) ), $want, "nativetables-$v: names native in the target, declared unguarded" );
 }
 
@@ -1074,13 +1074,25 @@ foreach ( [ '7.4' => [], '8.0' => $nt80, '8.3' => array_merge( [ 'other:::contai
 $parse = 'CompatScanner.Syntax.ParseError';
 $names = 'PHPCompatibility.Namespaces.ReservedNames.';
 $pf    = [
-	'8.2' => [ "acme/always/bootstrap85.php:$parse", "acme/quoted/bootstrap85.php:$parse", "acme/random/Engine.php:{$names}randomFound" ],
+	// A gate 8.4.1 passes loads it on 8.4; a sibling too big or unreadable to check may load it too.
+	'8.2' => [
+		"acme/always/bootstrap85.php:$parse",
+		"acme/bigsib/bootstrap85.php:$parse",
+		"acme/gatetxt/broken.php:$parse",
+		"acme/quoted/bootstrap85.php:$parse",
+		"acme/random/Engine.php:{$names}randomFound",
+		"acme/unreadsib/bootstrap85.php:$parse",
+	],
 	'8.4' => [
 		"acme/always/bootstrap85.php:$parse",
+		"acme/bigsib/bootstrap85.php:$parse",
 		"acme/from84/bootstrap85.php:$parse",
+		"acme/gate841/bootstrap85.php:$parse",
+		"acme/gatetxt/broken.php:$parse",
 		"acme/pdo/Mysql.php:{$names}pdoFound",
 		"acme/quoted/bootstrap85.php:$parse",
 		"acme/random/Engine.php:{$names}randomFound",
+		"acme/unreadsib/bootstrap85.php:$parse",
 	],
 	'8.5' => [ "acme/random/Engine.php:{$names}randomFound" ],
 ];
@@ -1094,12 +1106,61 @@ foreach ( $pf as $v => $want ) {
 	sort( $got );
 	eq( $got, $want, "polyfill-$v: errors only where PHP would load or run the file" );
 }
-// Above the scanner's PHP, 8.5 syntax can't be parsed: the known "can't confirm".
-$pf85 = array_column( report( 'polyfill-8.5' )['not_checked'] ?? [], 'file' );
-eq( $pf85, [ 'acme/always/bootstrap85.php', 'acme/from84/bootstrap85.php', 'acme/quoted/bootstrap85.php', 'acme/quotedgate/bootstrap85.php', 'symfony/polyfill-uuid/bootstrap85.php' ], 'polyfill-8.5: bootstrap85.php is unparseable above the scanner\'s PHP' );
+// PHP 8.5 parses bootstrap85.php: only the unreadable sibling is an entry.
+foreach ( [ '8.2', '8.4', '8.5' ] as $v ) {
+	$pf  = report( "polyfill-$v" );
+	$got = [ array_column( $pf['not_checked'] ?? [], 'file' ), raw( "polyfill-$v.stderr" ) ];
+	eq( $got, [ [ 'acme/unreadsib/load.php' ], '' ], "polyfill-$v: no other entry, nothing on stderr" );
+}
+tool_error( 'slowsib', 'timed out after 3 s at htdocs/vendor/acme/slow/a.php', 1 );
+$secs = trim( raw( 'slowsib.secs' ) );
+check( '' !== $secs && (int) $secs <= 9, "slowsib: the files beside a failing one are read only until the deadline ($secs s)" );
+eq( finding_files( report( 'appgate' ) ), [ 'directory:lib::bootstrap85.php' ], 'appgate: app code outside a Composer package keeps its lint error, whatever its siblings gate' );
 
-eq( [ counts( 'shorttag' ), finding_files( report( 'shorttag' ) ) ], [ [ 'ok', true, 0, 2, 0 ], [] ], 'shorttag: with short tags off, `<?` blocks are text' );
-eq( [ counts( 'shorttag-on' ), finding_files( report( 'shorttag-on' ) ) ], [ [ 'ok', false, 2, 3, 0 ], [ 'directory:views::short.tpl', 'other:::short.php' ] ], 'shorttag-on: with short tags on, `<?` blocks are code, in any file; an XML file isn\'t' );
+// Uses of a name in a block that runs only where it exists, or not on the target, give no finding; PHP agrees on each row.
+foreach ( [ '7.4', '8.0' ] as $v ) {
+	$reported = [];
+	foreach ( comp_of( report( "useguards-$v" ), 'directory', 'u' )['findings'] ?? [] as $f ) {
+		$reported[ basename( $f['file'], '.php' ) ] = true;
+	}
+	$wrong = [];
+	foreach ( require '/t/use-guards.php' as list( $id, $target, $php, $scanner ) ) {
+		$bad = ( 'reported' === $scanner ) !== isset( $reported[ $id ] ) || ( 'fatal' === $php && 'quiet' === $scanner );
+		if ( $target === $v && $bad ) {
+			$wrong[] = $id;
+		}
+	}
+	eq( [ $wrong, report( "useguards-$v" )['not_checked'] ?? null ], [ [], [] ], "useguards-$v: each use reported exactly as tests/use-guards.php says" );
+	eq( trim( raw( "useguards-$v.truth" ) ), 'checked', "useguards-$v: PHP $v runs exactly the uses tests/use-guards.php says it runs" );
+}
+
+// Old polyfill stubs only a classmap loads, and the guarded current one, are quiet; a site's own Attribute isn't.
+foreach ( [ '8.0', '8.1' ] as $v ) {
+	eq( finding_files( report( "oldstubs-$v" ) ), [ 'directory:app::Attribute.php' ], "oldstubs-$v: only the unguarded Attribute outside the polyfill's stubs" );
+}
+eq( finding_files( report( 'declared' ) ), [ 'directory:app::fiber.php' ], 'declared: a new class the site declares where that runs on the target is no finding' );
+eq( finding_files( report( 'inertedge' ) ), [ 'other:::closetag.php', 'other:::left.php' ], 'inertedge: code before the version test, or past a close tag, still runs' );
+$tl = [
+	'8.0' => [],
+	'8.1' => [ 'other:::globals.php', 'other:::inert.php', 'other:::readonly.php' ],
+	'8.2' => [ 'other:::globals.php', 'other:::inert.php', 'other:::newro.php', 'other:::readonly.php' ],
+	'8.3' => [ 'other:::globals.php', 'other:::inert.php', 'other:::newro.php', 'other:::readonly.php', 'other:::statics.php' ],
+];
+foreach ( $tl as $v => $want ) {
+	eq( finding_files( report( "targetlint-$v" ) ), $want, "targetlint-$v: the lint fails exactly where PHP $v does" );
+}
+$pt = [ nc( 'directory', 'lib', null, 'stubs/model.stub', 'php_tag' ), nc( 'directory', 'vendor', null, 'acme/x/views/page.tpl', 'php_tag' ) ];
+eq( [ counts( 'pkgtpl' ), report( 'pkgtpl' )['not_checked'] ?? null ], [ [ 'ok', null, 0, 1, 2 ], $pt ], 'pkgtpl: generator templates in a package\'s stubs/ or templates/ aren\'t checked; the same names elsewhere are' );
+
+// A .user.ini may turn short tags on, so files with a bare `<?` are checked either way.
+eq( [ counts( 'shorttag' ), finding_files( report( 'shorttag' ) ) ], [ [ 'ok', true, 0, 4, 0 ], [] ], 'shorttag: with short tags off, `<?` blocks are text' );
+$want = [ [ 'ok', false, 3, 4, 0 ], [ 'directory:views::short.tpl', 'directory:views::xmlcall.tpl', 'other:::short.php' ] ];
+eq( [ counts( 'shorttag-on' ), finding_files( report( 'shorttag-on' ) ) ], $want, 'shorttag-on: with short tags on, `<?` blocks are code, in any file, also `<?xmlwriter_open_memory();`; an XML file isn\'t' );
+eq( finding_files( report( 'shortini' ) ), [ 'directory:../lib::beside.php', 'other:::on.php' ], 'shortini: short tags as .user.ini files set them, below their dir and beside the doc root' );
+foreach ( [ 'shortiniwp-flat', 'shortiniwp-release' ] as $name ) {
+	eq( finding_files( report( $name ) ), [ 'plugin:p::view.php' ], "$name: a WordPress root's .user.ini turns short tags on for its plugins" );
+}
+eq( finding_files( report( 'shortini-locked' ) ), [], 'shortini-locked: a pool that locks the setting overrides every .user.ini' );
 
 eq( counts( 'burst' ), [ 'ok', false, 2, 402, 0 ], 'burst: a lint per file, one after another, stays within a pids limit of 8' );
 tool_error( 'slowlint', 'timed out after 2 s at htdocs/big.tpl', 1 );
@@ -1128,6 +1189,8 @@ tool_error( 'badargs-served', 'bad arguments: COMPAT_SERVED must be', 2, false )
 tool_error( 'badargs-supported', 'bad arguments: COMPAT_WP_SUPPORTED must be', 2, false );
 tool_error( 'badargs-roots', 'bad arguments: COMPAT_EXTRA_ROOTS must be', 2, false );
 tool_error( 'badargs-short', 'bad arguments: COMPAT_SHORT_OPEN_TAG must be', 2, false );
+tool_error( 'badargs-locked', 'bad arguments: COMPAT_SHORT_OPEN_TAG_LOCKED must be', 2, false );
+eq( report( 'wpverout' )['wordpress_installs'] ?? null, [ [ 'dir' => '/var/www/htdocs', 'version' => '', 'live' => true ] ], 'wpverout: a version.php outside the roots gives no version' );
 
 echo "\n", $count - $fails, '/', $count, " checks passed\n";
 exit( $fails ? 1 : 0 );

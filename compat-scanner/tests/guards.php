@@ -99,6 +99,17 @@ $rows = [
 	[ 'c-no-return', 'fatal', 'reported', "if ( class_exists( 'NoDiscard' ) ) { \$x = 1; }\n" . C ],
 	[ 'c-return-nested', 'fatal', 'reported', "if ( class_exists( 'NoDiscard' ) ) { if ( defined( 'P_X' ) ) { return; } }\n" . C ],
 	[ 'c-return-after', 'fatal', 'reported', C . "\nif ( class_exists( 'NoDiscard' ) ) { return; }" ],
+	// The return must be the guard block's only statement, the guard a statement of its own, and no goto may jump past it.
+	[ 'c-return-braceless', 'fatal', 'reported', "if ( class_exists( 'NoDiscard' ) ) { if ( defined( 'P_X' ) ) return; }\n" . C ],
+	[ 'c-return-foreach-in', 'fatal', 'reported', "if ( class_exists( 'NoDiscard' ) ) { foreach ( [] as \$p ) return; }\n" . C ],
+	[ 'c-return-goto', 'fatal', 'reported', "if ( class_exists( 'NoDiscard' ) ) { goto p_l; return; }\np_l:\n" . C ],
+	[ 'c-return-goto-before', 'fatal', 'reported', "goto p_l;\nif ( class_exists( 'NoDiscard' ) ) { return; }\np_l:\n" . C ],
+	[ 'c-return-in-braceless-if', 'fatal', 'reported', "if ( false ) if ( class_exists( 'NoDiscard' ) ) { return; }\n" . C ],
+	[ 'c-return-in-foreach', 'fatal', 'reported', "foreach ( [] as \$p ) if ( class_exists( 'NoDiscard' ) ) { return; }\n" . C ],
+	[ 'c-return-else-if', 'fatal', 'reported', "if ( true ) { } else if ( class_exists( 'NoDiscard' ) ) { return; }\n" . C ],
+	[ 'c-return-decl-first', 'fatal', 'reported', "if ( class_exists( 'NoDiscard' ) ) { " . C . ' return; }' ],
+	[ 'c-return-value', 'ok', 'quiet', "if ( class_exists( 'NoDiscard' ) ) { return 1; }\n" . C ],
+	[ 'c-return-two', 'ok', 'reported', "if ( class_exists( 'NoDiscard' ) ) { \$x = 1; return; }\n" . C ],
 	// PHP declares the function at compile time, so other code can still call it and declare the class.
 	[ 'c-return-in-function', 'ok', 'reported', "if ( class_exists( 'NoDiscard' ) ) { return; }\nfunction p_load() { " . C . ' }' ],
 ];
@@ -108,7 +119,7 @@ if ( 'write' === ( $argv[1] ?? '' ) ) {
 		file_put_contents( "$argv[2]/$id.php", "<?php\n$code\n" );
 	}
 } elseif ( 'truth' === ( $argv[1] ?? '' ) ) {
-	$tmp = sys_get_temp_dir() . '/guard.php';
+	$tmp = tempnam( sys_get_temp_dir(), 'guard' );
 	foreach ( $rows as list( $id, $php, , $code ) ) {
 		file_put_contents( $tmp, "<?php\n$code\n" );
 		exec( 'php ' . escapeshellarg( $tmp ) . ' 2>&1', $out, $rc );
@@ -118,6 +129,7 @@ if ( 'write' === ( $argv[1] ?? '' ) ) {
 		}
 		$out = [];
 	}
+	unlink( $tmp );
 	echo "checked\n";
 }
 return $rows;

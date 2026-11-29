@@ -1,7 +1,7 @@
 <?php
 // Global classes, enums and interfaces of PHP's always-on extensions since 8.0, by version and kind (php-src, checked on the official images).
-// Not Attribute: symfony/polyfill-php80 declares it unguarded, loaded only where it is missing.
 return [
+	'attribute'                            => [ '8.0', 'class' ],
 	'internaliterator'                     => [ '8.0', 'class' ],
 	'reflectionattribute'                  => [ '8.0', 'class' ],
 	'reflectionuniontype'                  => [ '8.0', 'class' ],

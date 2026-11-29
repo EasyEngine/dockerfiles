@@ -456,6 +456,18 @@ docker pull -q php:8.5.0-cli > /dev/null
 docker run --rm --network none --mount "type=bind,src=$HERE/guards.php,dst=/t/guards.php,readonly" \
 	php:8.5.0-cli php /t/guards.php truth > "$RES/guards.truth" 2>&1 || true
 
+# Uses of names PHPCompatibility flags, guarded or not (tests/use-guards.php); PHP itself says which of them run.
+for v in 7.4 8.0; do
+	mkdir -p "$WORK/useguards-$v/htdocs/u"
+	docker run --rm --network none --user "$(id -u):$(id -g)" --mount "type=bind,src=$WORK/useguards-$v/htdocs/u,dst=/u" \
+		--mount "type=bind,src=$HERE/use-guards.php,dst=/t/use-guards.php,readonly" --entrypoint php "$IMAGE" /t/use-guards.php write /u "$v"
+	chmod -R a+rX "$WORK/useguards-$v"
+	scan "useguards-$v" "$WORK/useguards-$v" php /var/www/htdocs "$v" 600
+	docker pull -q "php:$v-cli" > /dev/null
+	docker run --rm --network none --mount "type=bind,src=$HERE/use-guards.php,dst=/t/use-guards.php,readonly" \
+		"php:$v-cli" php /t/use-guards.php truth "$v" > "$RES/useguards-$v.truth" 2>&1 || true
+done
+
 # Names PHP added in 8.0 and 8.3, declared unguarded.
 nativetables_fixture "$WORK/nativetables"
 for v in 7.4 8.0 8.3; do scan "nativetables-$v" "$WORK/nativetables" php /var/www/htdocs "$v" 600; done
@@ -463,11 +475,38 @@ for v in 7.4 8.0 8.3; do scan "nativetables-$v" "$WORK/nativetables" php /var/ww
 # symfony/polyfill files PHP never loads or runs on the target, and look-alikes it would.
 polyfill_fixture "$WORK/polyfill"
 for v in 8.2 8.4 8.5; do scan "polyfill-$v" "$WORK/polyfill" php /var/www/htdocs "$v" 600; done
+appgate_fixture "$WORK/appgate"
+scan appgate "$WORK/appgate" php /var/www/htdocs 8.4 600
+# The bootstrap check reads the files beside a failing one only until the deadline.
+slowsib_fixture "$WORK/slowsib"
+start=$SECONDS
+scan slowsib "$WORK/slowsib" php /var/www/htdocs 8.4 3 -e COMPAT_BATCH_SIZE=1
+echo $(( SECONDS - start )) > "$RES/slowsib.secs"
+rm -rf "$WORK/slowsib"
+oldstubs_fixture "$WORK/oldstubs"
+for v in 8.0 8.1; do scan "oldstubs-$v" "$WORK/oldstubs" php /var/www/htdocs "$v" 600; done
+declared_fixture "$WORK/declared"
+scan declared "$WORK/declared" php /var/www/htdocs 8.0 600
+inertedge_fixture "$WORK/inertedge"
+scan inertedge "$WORK/inertedge" php /var/www/htdocs 8.2 600
+
+# The lint runs each target's own PHP.
+targetlint_fixture "$WORK/targetlint"
+for v in 8.0 8.1 8.2 8.3; do scan "targetlint-$v" "$WORK/targetlint" php /var/www/htdocs "$v" 600; done
+pkgtpl_fixture "$WORK/pkgtpl"
+scan pkgtpl "$WORK/pkgtpl" php /var/www/htdocs 8.4 600
 
 # short_open_tag as EE reads it from the site (default off, as in EE's images).
 shorttag_fixture "$WORK/shorttag"
 scan shorttag "$WORK/shorttag" php /var/www/htdocs 8.4 600
 scan shorttag-on "$WORK/shorttag" php /var/www/htdocs 8.4 600 -e COMPAT_SHORT_OPEN_TAG=1
+# ... and as .user.ini files set it, unless the pool locks it.
+shortini_fixture "$WORK/shortini"
+scan shortini "$WORK/shortini" php /var/www/htdocs 8.0 600
+scan shortini-locked "$WORK/shortini" php /var/www/htdocs 8.0 600 -e COMPAT_SHORT_OPEN_TAG_LOCKED=1
+for v in flat release; do shortiniwp_fixture "$WORK/shortiniwp-$v" "$v"; done
+scan shortiniwp-flat "$WORK/shortiniwp-flat" wp /var/www/htdocs 8.0 600 -e COMPAT_WP_SUPPORTED=6.8
+scan shortiniwp-release "$WORK/shortiniwp-release" wp /var/www/htdocs/current 8.0 600 -e COMPAT_WP_SUPPORTED=6.8
 
 # Quick runs one after another (a lint per file) stay within a small pids limit; a lint the deadline ends is a timeout.
 burst_fixture "$WORK/burst"
@@ -505,6 +544,11 @@ scan badargs-served "$WORK/wp" wp /var/www/htdocs 8.4 600 -e COMPAT_SERVED=/etc
 scan badargs-supported "$WORK/wp" wp /var/www/htdocs 8.4 600 -e COMPAT_WP_SUPPORTED=6
 scan badargs-roots "$WORK/wp" wp /var/www/htdocs 8.4 600 -e COMPAT_EXTRA_ROOTS=/var/www/x
 scan badargs-short "$WORK/wp" wp /var/www/htdocs 8.4 600 -e COMPAT_SHORT_OPEN_TAG=on
+scan badargs-locked "$WORK/wp" wp /var/www/htdocs 8.4 600 -e COMPAT_SHORT_OPEN_TAG_LOCKED=yes
+
+# A version.php that resolves outside the roots gives no version.
+wpverout_fixture "$WORK/wpverout"
+scan wpverout "$WORK/wpverout/app" wp /var/www/htdocs 8.4 600 --mount "type=bind,src=$WORK/wpverout/outside,dst=/srv/outside,readonly"
 
 # An estimate keeps time for calibration: throttled, the listing of 20,000 files can't finish in its share of 1 s.
 estimate est-listing "$WORK/wide" wp /var/www/htdocs 8.4 -e COMPAT_ESTIMATE_TIMEOUT=1 --cpus 0.05
@@ -516,4 +560,5 @@ docker run --rm --network none --read-only --user 33:33 \
 	--mount "type=bind,src=$RES,dst=/r,readonly" \
 	--mount "type=bind,src=$HERE/assert.php,dst=/t/assert.php,readonly" \
 	--mount "type=bind,src=$HERE/guards.php,dst=/t/guards.php,readonly" \
+	--mount "type=bind,src=$HERE/use-guards.php,dst=/t/use-guards.php,readonly" \
 	--entrypoint php "$IMAGE" /t/assert.php /r
