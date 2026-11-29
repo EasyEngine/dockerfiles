@@ -971,17 +971,19 @@ eq( $li['not_checked'] ?? null, [ $broken ], 'lint: text before the tag isn\'t l
 $lint     = 'CompatScanner.Syntax.ParseError';
 $sniff    = 'CompatScanner.Functions.NativeDeclared.Found';
 $always   = [ "poly.php:$lint", "polytwice.php:$lint", "strlen.php:$lint", "twice.php:$lint" ];
+$no_guard = [ "defined.php:$sniff", "iftrue.php:$sniff", "nested.php:$sniff", "nsbrace.php:$sniff", "other.php:$sniff", "try.php:$sniff" ];
 $by_ver   = [
 	'8.3' => $always,
 	'8.4' => array_merge( [ "find.php:$lint", "legacy.php:$lint" ], $always ),
-	'8.5' => array_merge( [ "find.php:$lint", "first.php:$sniff", "legacy.php:$lint" ], $always ),
-	'8.6' => array_merge( [ "clamp.php:$sniff", "find.php:$lint", "first.php:$sniff", "legacy.php:$lint" ], $always ),
+	'8.5' => array_merge( [ "find.php:$lint", "first.php:$sniff", "legacy.php:$lint" ], $always, $no_guard ),
+	'8.6' => array_merge( [ "clamp.php:$sniff", "find.php:$lint", "first.php:$sniff", "legacy.php:$lint" ], $always, $no_guard ),
 ];
 foreach ( $by_ver as $v => $want ) {
+	sort( $want );
 	$r   = report( "native-$v" );
 	$got = array_map( static function ( $f ) { return $f['file'] . ':' . $f['source']; }, comp_of( $r, 'plugin', 'p' )['findings'] ?? [] );
 	sort( $got );
-	eq( [ $got, $r['not_checked'] ?? null ], [ $want, [] ], "native-$v: functions native in the target only; guarded, namespaced and methods aren't" );
+	eq( [ $got, $r['not_checked'] ?? null ], [ $want, [] ], "native-$v: functions native in the target only; guarded by function_exists() on the name, namespaced and methods aren't" );
 }
 
 foreach ( [ 'history', 'history-83' ] as $name ) {

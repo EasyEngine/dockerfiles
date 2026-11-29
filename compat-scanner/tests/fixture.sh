@@ -1046,8 +1046,9 @@ history_fixture() {
 	chmod -R a+rX "$1"
 }
 
-# native_fixture <app-dir>: global functions named like ones PHP added in 8.4, 8.5 and 8.6, unguarded, guarded, in a
-# namespace or as a method; and declarations fatal on every version (a built-in, a function declared twice), also after
+# native_fixture <app-dir>: global functions named like ones PHP added in 8.4, 8.5 and 8.6, unguarded, guarded by
+# function_exists() on their name, in a namespace or as a method, or in a block that guards nothing (a braced global
+# namespace, try, if ( true ), an include guard, a check on another name, another function's body); and declarations fatal on every version (a built-in, a function declared twice), also after
 # one of a function PHP added in 8.4.
 native_fixture() {
 	local p="$1/htdocs/wp-content/plugins/p"
@@ -1072,6 +1073,32 @@ function array_first( $a ) { return null; }'
 	php_file "$p/strlen.php" 'function strlen( $s ) { return 0; }'
 	php_file "$p/twice.php" 'function p_twice() {}
 function p_twice() {}'
+	php_file "$p/fq.php" "if ( ! \\function_exists( 'Array_Last' ) ) {
+	function array_last( \$a ) { return null; }
+}"
+	php_file "$p/elseif.php" 'if ( false ) {
+} elseif ( ! function_exists( "array_last" ) ) {
+	function array_last( $a ) { return null; }
+}'
+	php_file "$p/nsbrace.php" 'namespace {
+	function array_first( $a ) { return null; }
+}'
+	php_file "$p/try.php" 'try {
+	function array_first( $a ) { return null; }
+} catch ( Error $e ) {}'
+	php_file "$p/iftrue.php" 'if ( true ) {
+	function array_last( $a ) { return null; }
+}'
+	php_file "$p/defined.php" 'if ( ! defined( "P_HELPERS" ) ) {
+	define( "P_HELPERS", 1 );
+	function array_last( $a ) { return null; }
+}'
+	php_file "$p/nested.php" 'function p_setup() {
+	function array_first( $a ) { return null; }
+}'
+	php_file "$p/other.php" 'if ( ! function_exists( "array_first" ) ) {
+	function array_last( $a ) { return null; }
+}'
 	php_file "$p/poly.php" 'function array_find( $a, $f ) { return null; }
 function str_contains( $h, $n ) { return false; }'
 	php_file "$p/polytwice.php" 'function array_find( $a, $f ) { return null; }
