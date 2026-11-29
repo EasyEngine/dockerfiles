@@ -1158,11 +1158,15 @@ $useGuards = require '/t/use-guards.php';
 foreach ( [ '7.4', '8.0' ] as $v ) {
 	$reported = [];
 	foreach ( comp_of( report( "useguards-$v" ), 'directory', 'u' )['findings'] ?? [] as $f ) {
-		$reported[ basename( $f['file'], '.php' ) ] = true;
+		$reported[ basename( $f['file'], '.php' ) ][] = $f['source'];
 	}
 	$wrong = [];
-	foreach ( $useGuards as list( $id, $target, $php, $scanner ) ) {
-		$bad = ( 'reported' === $scanner ) !== isset( $reported[ $id ] ) || ( 'ok' !== $php && 'quiet' === $scanner );
+	foreach ( $useGuards as $row ) {
+		list( $id, $target, $php, $scanner ) = $row;
+		$sources = $reported[ $id ] ?? [];
+		sort( $sources );
+		$exact = ! isset( $row[5] ) || $row[5] === $sources;
+		$bad   = ( 'reported' === $scanner ) !== isset( $reported[ $id ] ) || ( 'ok' !== $php && 'quiet' === $scanner ) || ! $exact;
 		if ( $target === $v && $bad ) {
 			$wrong[] = $id;
 		}
@@ -1228,10 +1232,6 @@ foreach ( [ 'rels' => [ 'rels/', '/var/www/htdocs' ], 'up' => [ 'up/', '/var/www
 	$want = [ $file ? [ nc( 'directory', 'shared', null, $file, 'unreadable' ) ] : [], [ "$site/releases/1" ] ];
 	$r    = report( "rellink-$v" );
 	eq( [ $r['not_checked'] ?? null, $r['excluded_old_releases'] ?? null ], $want, "rellink-$v: a link to releases/ or an ancestor of it is an unreadable entry, unless nginx serves through it" );
-}
-// A documented limit: short tags on for the whole scan check page.php without the block they hide.
-eq( counts( 'shorthide' ), [ 'ok', true, 0, 1, 0 ], 'shorthide: a `<?` block that hides a `<?php` block with short tags on goes unreported (known limit)' );
-foreach ( [ 'shortiniwp-flat', 'shortiniwp-release' ] as $name ) {
 $ui = [ nc( 'directory', 'current', null, 'public/.user.ini', 'unreadable' ) ];
 $pp = [ nc( 'other', '', null, '/var/www/htdocs/releases/1/prepend.php', 'unreadable' ) ];
 $uo = [
@@ -1245,6 +1245,10 @@ foreach ( $uo as $row => $want ) {
 	$got = [ field( $r, 'safe_to_upgrade' ), finding_files( $r ), $r['not_checked'] ?? null ];
 	eq( $got, $want, "uiniold-$row: a live .user.ini linked into a left-out old release is unreadable; linked from shared/, it is read" );
 }
+}
+// A documented limit: short tags on for the whole scan check page.php without the block they hide.
+eq( counts( 'shorthide' ), [ 'ok', true, 0, 1, 0 ], 'shorthide: a `<?` block that hides a `<?php` block with short tags on goes unreported (known limit)' );
+foreach ( [ 'shortiniwp-flat', 'shortiniwp-release' ] as $name ) {
 	eq( finding_files( report( $name ) ), [ 'plugin:p::view.php' ], "$name: a WordPress root's .user.ini turns short tags on for its plugins" );
 }
 eq( finding_files( report( 'shortini-locked' ) ), [], 'shortini-locked: a pool that locks the setting overrides every .user.ini' );

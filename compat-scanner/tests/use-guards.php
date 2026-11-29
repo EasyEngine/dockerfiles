@@ -1,5 +1,5 @@
 <?php
-// Guard shapes around a use of a name PHPCompatibility flags, one file each: [ id, target, PHP <target> runs it (ok, deprecated or fatal), the scanner reports it, code ].
+// Guard shapes around a use of a name PHPCompatibility flags, one file each: [ id, target, PHP <target> runs it (ok, deprecated or fatal), the scanner reports it, code(, every source reported) ].
 // Usage: php use-guards.php write <dir> <target> | php use-guards.php truth <target> (on php:<target>-cli: prints each row PHP disagrees with, then `checked`).
 
 const E = 'each( $a );';
@@ -109,7 +109,13 @@ $rows = [
 	[ 'k-default-method', '8.0', 'ok', 'reported', "if ( PHP_VERSION_ID < 70400 ) { class P_KM { function m( \$v = " . I . ' ) {} } }' ],
 	[ 'k-default-closure', '8.0', 'ok', 'reported', "if ( PHP_VERSION_ID < 70400 ) { \$f = function ( \$v = " . I . ' ) {}; }' ],
 	// mcrypt_create_iv() stays reported; only the constant defined() names is guarded.
-	[ 'k-mcrypt', '8.0', 'ok', 'reported', "if ( defined( 'MCRYPT_DEV_URANDOM' ) ) { mcrypt_create_iv( 16, MCRYPT_DEV_URANDOM ); }" ],
+	[
+		'k-mcrypt', '8.0', 'ok', 'reported', "if ( defined( 'MCRYPT_DEV_URANDOM' ) ) { mcrypt_create_iv( 16, MCRYPT_DEV_URANDOM ); }",
+		[
+			'PHPCompatibility.Extensions.RemovedExtensions.mcryptDeprecatedRemoved',
+			'PHPCompatibility.FunctionUse.RemovedFunctions.mcrypt_create_ivDeprecatedRemoved',
+		],
+	],
 	// Only deprecated in 7.4: it exists, so defined() doesn't keep its warning away.
 	[ 'k-deprecated', '7.4', 'ok', 'reported', "if ( defined( '" . I . "' ) ) { \$v = " . I . '; }' ],
 	// get_magic_quotes_gpc() is deprecated in 7.4: it exists, so only a version test keeps the deprecation away.
