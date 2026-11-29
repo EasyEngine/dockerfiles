@@ -126,17 +126,28 @@ if ( 'write' === ( $argv[1] ?? '' ) ) {
 		file_put_contents( "$argv[2]/$id.php", "<?php\n$code\n" );
 	}
 } elseif ( 'truth' === ( $argv[1] ?? '' ) ) {
-	$tmp = tempnam( sys_get_temp_dir(), 'guard' );
 	foreach ( $rows as list( $id, $php, , $code ) ) {
-		file_put_contents( $tmp, "<?php\n$code\n" );
-		exec( 'php ' . escapeshellarg( $tmp ) . ' 2>&1', $out, $rc );
-		$got = 0 === $rc ? 'ok' : 'fatal';
-		if ( $got !== $php ) {
-			echo "$id: PHP " . PHP_VERSION . " says $got, the table $php\n";
+		// A file per row, checked before PHP runs it: a failed write must not run another row's fixture.
+		$tmp = tempnam( sys_get_temp_dir(), 'guard' );
+		if ( false === $tmp ) {
+			echo "$id: no temporary file\n";
+			continue;
 		}
-		$out = [];
+		try {
+			if ( false === file_put_contents( $tmp, "<?php\n$code\n" ) ) {
+				echo "$id: the fixture was not written\n";
+				continue;
+			}
+			exec( 'php ' . escapeshellarg( $tmp ) . ' 2>&1', $out, $rc );
+			$got = 0 === $rc ? 'ok' : 'fatal';
+			if ( $got !== $php ) {
+				echo "$id: PHP " . PHP_VERSION . " says $got, the table $php\n";
+			}
+			$out = [];
+		} finally {
+			unlink( $tmp );
+		}
 	}
-	unlink( $tmp );
 	echo "checked\n";
 }
 return $rows;

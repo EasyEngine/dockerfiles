@@ -117,21 +117,32 @@ if ( 'write' === ( $argv[1] ?? '' ) ) {
 		}
 	}
 } elseif ( 'truth' === ( $argv[1] ?? '' ) ) {
-	$tmp = tempnam( sys_get_temp_dir(), 'use' );
 	foreach ( $rows as list( $id, $target, $php, , $code ) ) {
 		if ( $target !== $argv[2] ) {
 			continue;
 		}
-		file_put_contents( $tmp, $source( $code ) );
-		exec( 'php -d error_reporting=-1 -d display_errors=1 ' . escapeshellarg( $tmp ) . ' 2>&1', $out, $rc );
-		$got = preg_grep( '/^(PHP )?Deprecated: /', $out ) ? 'deprecated' : 'ok';
-		$got = 0 === $rc ? $got : 'fatal';
-		if ( $got !== $php ) {
-			echo "$id: PHP " . PHP_VERSION . " says $got, the table $php\n";
+		// A file per row, checked before PHP runs it: a failed write must not run another row's fixture.
+		$tmp = tempnam( sys_get_temp_dir(), 'use' );
+		if ( false === $tmp ) {
+			echo "$id: no temporary file\n";
+			continue;
 		}
-		$out = [];
+		try {
+			if ( false === file_put_contents( $tmp, $source( $code ) ) ) {
+				echo "$id: the fixture was not written\n";
+				continue;
+			}
+			exec( 'php -d error_reporting=-1 -d display_errors=1 ' . escapeshellarg( $tmp ) . ' 2>&1', $out, $rc );
+			$got = preg_grep( '/^(PHP )?Deprecated: /', $out ) ? 'deprecated' : 'ok';
+			$got = 0 === $rc ? $got : 'fatal';
+			if ( $got !== $php ) {
+				echo "$id: PHP " . PHP_VERSION . " says $got, the table $php\n";
+			}
+			$out = [];
+		} finally {
+			unlink( $tmp );
+		}
 	}
-	unlink( $tmp );
 	echo "checked\n";
 }
 return $rows;
