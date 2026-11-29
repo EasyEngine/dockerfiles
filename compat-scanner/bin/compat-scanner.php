@@ -171,7 +171,7 @@ final class Scanner {
 	private $short = false;
 	/** @var array<string,bool> The classes and interfaces the scanned files declare where that runs on the target, keyed as the PHPCS report names them. */
 	private $declared = [];
-	/** @var array<string,array> autoloadList() of each vendor dir met, by path. */
+	/** @var array<string,array|null> autoloadList() of each vendor dir met, by path. */
 	private $autoloadFiles = [];
 	/** @var array<string,array> loadsIn() of each directory read, by path. */
 	private $loads = [];
@@ -1427,13 +1427,14 @@ final class Scanner {
 		return $dirs;
 	}
 
-	/** Whether a Composer autoload_files.php names the file, so the autoloader loads it on every version. */
+	/** Whether the Composer autoloader may load the file on every version: an autoload_files.php names it, or can't be read. */
 	private function autoloaded( string $path ): bool {
 		foreach ( $this->vendorDirs( $path ) as $vendor ) {
 			if ( ! array_key_exists( $vendor, $this->autoloadFiles ) ) {
 				$this->autoloadFiles[ $vendor ] = $this->autoloadList( $vendor . '/composer/autoload_files.php' );
 			}
-			if ( isset( $this->autoloadFiles[ $vendor ][ substr( $path, strlen( $vendor ) ) ] ) ) {
+			$list = $this->autoloadFiles[ $vendor ];
+			if ( null === $list || isset( $list[ substr( $path, strlen( $vendor ) ) ] ) ) {
 				return true;
 			}
 		}
@@ -1441,12 +1442,16 @@ final class Scanner {
 	}
 
 	/**
-	 * @return array<string,true> The strings of an autoload_files.php (`'/org/package/file.php'` after `$vendorDir .`); none for
-	 * an unreadable one, which the walk already reports as unreadable.
+	 * @return array<string,true>|null The strings of an autoload_files.php (`'/org/package/file.php'` after `$vendorDir .`); none
+	 * when there is no such file, null when it's there but unreadable or too big to read.
 	 */
-	private function autoloadList( string $list ): array {
+	private function autoloadList( string $list ): ?array {
+		$tokens = code_tokens( $list );
+		if ( null === $tokens ) {
+			return file_exists( $list ) ? null : [];
+		}
 		$names = [];
-		foreach ( code_tokens( $list ) ?? [] as list( $id, $text ) ) {
+		foreach ( $tokens as list( $id, $text ) ) {
 			if ( T_CONSTANT_ENCAPSED_STRING === $id ) {
 				$names[ substr( $text, 1, -1 ) ] = true;
 			}

@@ -1132,6 +1132,11 @@ foreach ( [ '8.0', '8.1', '8.2', '8.4', '8.5' ] as $v ) {
 	$got = [ array_column( $pf['not_checked'] ?? [], 'file' ), raw( "polyfill-$v.stderr" ) ];
 	eq( $got, [ [ 'acme/unreadsib/load.php' ], '' ], "polyfill-$v: no other entry, nothing on stderr" );
 }
+// An autoload list too big or unreadable to check may load the gated file on every version.
+foreach ( [ 'big', 'unread' ] as $m ) {
+	$want = [ 'directory:vendor::acme/boot/bootstrap85.php' ];
+	eq( finding_files( report( "autoload-$m" ) ), $want, "autoload-$m: the gated file an unknown autoload list may load keeps its error" );
+}
 // A package file loaded only from the next minors on, through an if/elseif chain, is out of the verdict, PHPCS findings and classes included; other loads keep it in.
 $kept = [];
 foreach ( [ 'array', 'arraysub', 'deep', 'dir2', 'dirdir', 'dotdot', 'elseonly', 'low', 'nonver', 'unread', 'unreadsub' ] as $d ) {

@@ -1433,6 +1433,20 @@ return array(
 	chmod -R a+rX "$1"
 	chmod 0 "$v/acme/unreadsib/load.php"
 }
+# autoloadunknown_fixture <app-dir> big|unread: a gated bootstrap85.php that an autoload_files.php naming it may load on every version, but the list is over 1 MiB or unreadable.
+autoloadunknown_fixture() {
+	local v="$1/htdocs/vendor"
+	mkdir -p "$v/composer" "$v/acme/boot" && cp "$HERE/symfony-polyfill/polyfill-uuid/bootstrap85.php" "$v/acme/boot/"
+	echo '{"packages":[]}' > "$v/composer/installed.json"
+	php_file "$v/acme/boot/bootstrap.php" "if ( \\PHP_VERSION_ID >= 80500 ) {
+	require __DIR__ . '/bootstrap85.php';
+}"
+	{ printf '<?php\n'; if [ "$2" = big ]; then head -c 1100000 /dev/zero | tr '\0' ' '; fi
+		printf "\$vendorDir = dirname(__DIR__);\nreturn array( 'b1' => \$vendorDir . '/acme/boot/bootstrap85.php' );\n"
+	} > "$v/composer/autoload_files.php"
+	chmod -R a+rX "$1"
+	if [ "$2" = unread ]; then chmod 0 "$v/composer/autoload_files.php"; fi
+}
 # short_open_tag off in the doc root's .user.ini (on <app>/htdocs/sub/.user.ini too with a second argument).
 shortrootoff_fixture() {
 	local h="$1/htdocs" f
