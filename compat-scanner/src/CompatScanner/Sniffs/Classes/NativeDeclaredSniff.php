@@ -7,7 +7,6 @@
 namespace CompatScanner\Sniffs\Classes;
 
 use CompatScanner\Sniffs\Functions\NativeDeclaredSniff as NativeFunctionSniff;
-use PHP_CodeSniffer\Files\File;
 
 class NativeDeclaredSniff extends NativeFunctionSniff {
 
@@ -32,18 +31,5 @@ class NativeDeclaredSniff extends NativeFunctionSniff {
 		}
 		list( $since, $kind ) = $this->table[ $lower ];
 		return [ 'since' => $since, 'checks' => self::CHECKS[ $kind ] ];
-	}
-
-	/** Also `PHP_VERSION_ID < N` with N no higher than the native's version, as Symfony's polyfill stubs declare them. */
-	protected function guardAt( File $phpcsFile, int $i, string $name, array $native ): bool {
-		$tokens = $phpcsFile->getTokens();
-		if ( 'PHP_VERSION_ID' !== ltrim( $tokens[ $i ]['content'], '\\' ) ) {
-			return parent::guardAt( $phpcsFile, $i, $name, $native );
-		}
-		list( $major, $minor ) = explode( '.', $native['since'] );
-		$op    = $phpcsFile->findNext( T_WHITESPACE, $i + 1, null, true );
-		$bound = $phpcsFile->findNext( T_WHITESPACE, $op + 1, null, true );
-		$below = T_LESS_THAN === $tokens[ $op ]['code'] && T_LNUMBER === $tokens[ $bound ]['code'];
-		return $below && (int) $tokens[ $bound ]['content'] <= $major * 10000 + $minor * 100;
 	}
 }

@@ -1,8 +1,8 @@
 <?php
 /**
- * A global function whose name PHP itself has in the target version, declared without a function_exists() check on that
- * name: fatal there ("Cannot redeclare function"), even after an early return, since PHP binds a top-level function when
- * it compiles the file.
+ * A global function whose name PHP itself has in the target version, declared outside a function_exists() check on that
+ * name or a PHP_VERSION_ID check below that version: fatal there ("Cannot redeclare function"), even after an early return,
+ * since PHP binds a top-level function when it compiles the file.
  */
 
 namespace CompatScanner\Sniffs\Functions;
@@ -65,14 +65,30 @@ class NativeDeclaredSniff implements Sniff {
 		return false;
 	}
 
-	/** Whether the condition's token at $i is a call of one of the native's checks on this name. */
+	/**
+	 * Whether the condition's token at $i is a call of one of the native's checks on this name, or `PHP_VERSION_ID < N`
+	 * with N no higher than the version that added it, as Symfony's polyfill stubs declare classes.
+	 */
 	protected function guardAt( File $phpcsFile, int $i, string $name, array $native ): bool {
 		$token = $phpcsFile->getTokens()[ $i ];
+		if ( 'PHP_VERSION_ID' === ltrim( $token['content'], '\\' ) ) {
+			return $this->belowSince( $phpcsFile, $i, $native['since'] );
+		}
 		$call  = in_array( $token['code'], [ T_STRING, T_NAME_FULLY_QUALIFIED ], true );
 		if ( ! $call || ! in_array( strtolower( ltrim( $token['content'], '\\' ) ), $native['checks'], true ) ) {
 			return false;
 		}
 		$arg = PassedParameters::getParameter( $phpcsFile, $i, 1 );
 		return false !== $arg && strtolower( ltrim( TextStrings::stripQuotes( $arg['clean'] ), '\\' ) ) === strtolower( $name );
+	}
+
+	/** Whether PHP_VERSION_ID at $i is compared `< N` with N no higher than $since. */
+	private function belowSince( File $phpcsFile, int $i, string $since ): bool {
+		$tokens = $phpcsFile->getTokens();
+		list( $major, $minor ) = explode( '.', $since );
+		$op    = $phpcsFile->findNext( T_WHITESPACE, $i + 1, null, true );
+		$bound = $phpcsFile->findNext( T_WHITESPACE, $op + 1, null, true );
+		$below = T_LESS_THAN === $tokens[ $op ]['code'] && T_LNUMBER === $tokens[ $bound ]['code'];
+		return $below && (int) $tokens[ $bound ]['content'] <= $major * 10000 + $minor * 100;
 	}
 }

@@ -1056,8 +1056,9 @@ history_fixture() {
 }
 
 # native_fixture <app-dir>: global functions named like ones PHP added in 8.4, 8.5 and 8.6, unguarded, guarded by
-# function_exists() on their name, in a namespace or as a method, or in a block that guards nothing (a braced global
-# namespace, try, if ( true ), an include guard, a check on another name, another function's body); classes and
+# function_exists() on their name or a PHP_VERSION_ID bound below them (as in a Symfony polyfill bootstrap), in a
+# namespace or as a method, or in a block that guards nothing (a braced global namespace, try, if ( true ), an include
+# guard, a check on another name or a bound above, another function's body, an early return on the version); classes and
 # interfaces named like ones PHP added in 8.1, 8.3 and 8.5, unguarded, guarded by the check that sees them or a
 # PHP_VERSION_ID bound below them, by the wrong check or a bound above, or in a namespace; and declarations fatal on
 # every version (a built-in, a function declared twice), also after one of a function PHP added in 8.4.
@@ -1110,6 +1111,22 @@ function p_twice() {}'
 	php_file "$p/other.php" 'if ( ! function_exists( "array_first" ) ) {
 	function array_last( $a ) { return null; }
 }'
+	php_file "$p/verguard.php" 'if ( \PHP_VERSION_ID < 80500 ) {
+	function array_first( $a ) { return null; }
+}'
+	php_file "$p/verhigh.php" 'if ( PHP_VERSION_ID < 80600 ) {
+	function array_last( $a ) { return null; }
+}'
+	php_file "$p/earlyver.php" 'if ( PHP_VERSION_ID >= 80500 ) {
+	return;
+}
+function array_first( $a ) { return null; }'
+	php_file "$p/sfboot.php" "if ( \\PHP_VERSION_ID >= 80500 ) {
+	return;
+}
+if ( ! function_exists( 'array_last' ) ) {
+	function array_last( array \$array ) { return null; }
+}"
 	php_file "$p/override.php" 'class Override {}'
 	php_file "$p/overrideguard.php" "if ( ! class_exists( 'Override' ) ) {
 	final class Override {}

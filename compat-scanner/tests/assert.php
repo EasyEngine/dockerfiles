@@ -1002,6 +1002,8 @@ $csniff   = 'CompatScanner.Classes.NativeDeclared.Found';
 $class83  = [ "override.php:$csniff", "stublate.php:$csniff", "unitenum.php:$csniff" ];
 $class85  = array_merge( $class83, [ "nodiscard.php:$csniff" ] );
 $no_guard = [ "defined.php:$sniff", "iftrue.php:$sniff", "nested.php:$sniff", "nsbrace.php:$sniff", "other.php:$sniff", "try.php:$sniff" ];
+// A top-level function is bound when PHP compiles the file, so an early return on the version comes too late.
+$no_guard = array_merge( $no_guard, [ "earlyver.php:$sniff", "verhigh.php:$sniff" ] );
 $by_ver   = [
 	'8.3' => array_merge( $always, $class83 ),
 	'8.4' => array_merge( [ "find.php:$lint", "legacy.php:$lint" ], $always, $class83 ),
