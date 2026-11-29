@@ -1003,7 +1003,7 @@ userini_fixture() {
 }
 
 # coreini_fixture <app-dir>: a WordPress CI/CD site, htdocs/current -> releases/2, with a .user.ini in the live core, in
-# the core of an install below it and in the old release, each prepending a file there.
+# the core of an install below it and in the old release (never served), each prepending a file there.
 coreini_fixture() {
 	local h="$1/htdocs" r
 	for r in 1 2; do wp_core "$h/releases/$r" 6.8.3 && php_file "$h/releases/$r/index.php" 'echo 1;'; done

@@ -237,8 +237,8 @@ final class Scanner {
 				$this->notChecked( $comp, './', 'unreadable' );
 			}
 		}
-		// PHP reads a .user.ini for the scripts below it in the directories left out too: core and old releases.
-		foreach ( $this->leftOutDirs() as $dir ) {
+		// PHP applies a .user.ini to the core scripts it serves too; old releases aren't served, so theirs never apply.
+		foreach ( $this->coreDirsMet() as $dir ) {
 			$this->iniIn( $dir );
 		}
 		$this->checkRequired();
@@ -260,9 +260,9 @@ final class Scanner {
 		}
 	}
 
-	/** @return string[] Directories the walk leaves out whole: the core dirs of every install met, and the old releases. */
-	private function leftOutDirs(): array {
-		$dirs = $this->oldReleases;
+	/** @return string[] The core dirs of every install met, which the walk leaves out. */
+	private function coreDirsMet(): array {
+		$dirs = [];
 		foreach ( array_merge( null === $this->live ? [] : [ $this->live ], array_keys( $this->nested ) ) as $install ) {
 			foreach ( CORE_DIRS as $core ) {
 				$dirs[] = $install . '/' . $core;

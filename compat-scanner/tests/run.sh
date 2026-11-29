@@ -399,7 +399,7 @@ ENTRY_MEMORY=32M scan longline "$WORK/longline" php /var/www/htdocs 8.4 600 -e C
 userini_fixture "$WORK/userini"
 scan userini "$WORK/userini" php /var/www/htdocs 8.4 600
 
-# A .user.ini in core or an old release, which the walk leaves out, is still read.
+# A .user.ini in core, which the walk leaves out, is still read; one in an old release nginx doesn't serve isn't.
 coreini_fixture "$WORK/coreini"
 scan coreini "$WORK/coreini" wp /var/www/htdocs/current 8.4 600 -e COMPAT_WP_SUPPORTED=6.8
 
