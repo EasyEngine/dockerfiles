@@ -854,11 +854,15 @@ eq( $m['not_checked'] ?? null, [ '/var/www/htdocs/old/', '/var/www/htdocs/wp-con
 
 /** The report's installs as "dir version live". */
 function installs( string $name ): array {
+	$all = report( $name )['wordpress_installs'] ?? null;
+	if ( ! is_array( $all ) ) {
+		return [ 'missing' ];
+	}
 	return array_map(
 		static function ( $i ) {
 			return $i['dir'] . ' ' . $i['version'] . ( $i['live'] ? ' live' : '' );
 		},
-		report( $name )['wordpress_installs'] ?? [ 'missing' ]
+		$all
 	);
 }
 
@@ -921,7 +925,8 @@ $content_out = [
 ];
 foreach ( $content_out as $v => $want ) {
 	$r = report( "contentout-$v" );
-	eq( [ finding_files( $r ), $r['not_checked'] ?? null ], [ $want, [] ], "contentout-$v: code beside a wp-content outside the WordPress directory is checked" );
+	$what = "contentout-$v: code beside a wp-content outside the WordPress directory is checked";
+	eq( [ finding_files( $r ), $r['not_checked'] ?? null ], [ $want, [] ], $what );
 }
 
 eq( counts( 'require' ), [ 'ok', null, 0, 1, 7 ], 'require: prepend and append targets the scan didn\'t read give no verdict' );
@@ -1001,7 +1006,8 @@ foreach ( $by_ver as $v => $want ) {
 	$r   = report( "native-$v" );
 	$got = array_map( static function ( $f ) { return $f['file'] . ':' . $f['source']; }, comp_of( $r, 'plugin', 'p' )['findings'] ?? [] );
 	sort( $got );
-	eq( [ $got, $r['not_checked'] ?? null ], [ $want, [] ], "native-$v: functions native in the target only; guarded by function_exists() on the name, namespaced and methods aren't" );
+	$what = "native-$v: functions native in the target only; guarded by function_exists() on the name, namespaced and methods aren't";
+	eq( [ $got, $r['not_checked'] ?? null ], [ $want, [] ], $what );
 }
 
 foreach ( [ 'history', 'history-83' ] as $name ) {

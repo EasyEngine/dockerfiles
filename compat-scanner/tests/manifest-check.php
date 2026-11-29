@@ -79,6 +79,12 @@ foreach ( $m['checked'] as $p ) {
 	}
 	$inodes[ $st['dev'] . ':' . $st['ino'] ] = true;
 }
+// Only phars are information (by the name walked or the target's), never a directory or other code.
+foreach ( $m['information'] as $p ) {
+	if ( ! is_file( $p ) || ! ( preg_match( $m['phar_regex'], $p ) || preg_match( $m['phar_regex'], (string) realpath( $p ) ) ) ) {
+		$problems[] = "information entry not a phar: $p";
+	}
+}
 $ncDirs  = [];
 $ncFiles = [];
 foreach ( array_merge( $m['not_checked'], $m['information'] ) as $p ) {

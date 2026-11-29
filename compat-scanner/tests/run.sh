@@ -38,14 +38,14 @@ entry() {
 v2_env() { [ -n "${OLD_CALL:-}" ] || printf -- '-e COMPAT_SERVED=%s' "$1"; }
 
 # The --mount arguments among docker args, for the manifest check to see the same tree.
-mounts_of() { while [ $# -gt 0 ]; do [ "$1" = --mount ] && echo --mount "$2"; shift; done; }
+mounts_of() { while [ $# -gt 0 ]; do [ "$1" = --mount ] && printf '%s\n' --mount "$2"; shift; done; }
 
 # scan <name> <app> <type> <path> <version> <timeout> [docker args...]
 scan() {
 	local name=$1 app=$2 type=$3 path=$4 ver=$5 timeout=$6
 	shift 6
 	local out rc=0 mounts
-	mapfile -t mounts < <(mounts_of "$@" | tr ' ' '\n')
+	mapfile -t mounts < <(mounts_of "$@")
 	out=$(new_out "$name")
 	# OUT_DIR_AT=report.json: a directory already there, so publishing the report fails.
 	if [ -n "${OUT_DIR_AT:-}" ]; then mkdir "$out/$OUT_DIR_AT" && chmod 0777 "$out/$OUT_DIR_AT"; fi
