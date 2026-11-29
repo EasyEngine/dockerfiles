@@ -1108,12 +1108,13 @@ function p_poly() {}'
 }
 
 # relshared_fixture <app-dir>: a php CI/CD site, htdocs/current -> releases/5, with a shared/ dir kept in releases/ that
-# the live release requires; releases/4 is an old release.
+# the live release requires; releases/4 is an old release; releases/3 has a directory where the live one has index.php.
 relshared_fixture() {
 	local r="$1/htdocs/releases"
 	php_file "$r/5/public/index.php" 'require __DIR__ . "/../../shared/lib.php";'
 	php_file "$r/4/public/index.php" 'each( $a );'
 	php_file "$r/shared/lib.php" 'each( $a );'
+	mkdir -p "$r/3/public/index.php" && php_file "$r/3/lib.php" 'each( $a );'
 	ln -s releases/5 "$1/htdocs/current"
 	chmod -R a+rX "$1"
 }

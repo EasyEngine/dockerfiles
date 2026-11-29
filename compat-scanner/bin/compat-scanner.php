@@ -573,12 +573,13 @@ final class Scanner {
 			// An old release holds what the live one serves (its index.php, else the served dir), so a shared/ dir is walked;
 			// so is a release holding the scan path, which EE's WordPress hint may name (a stale wp-cli.yml path).
 			$served = substr( $publicDir, strlen( $path ) );
-			$marker = $served . ( is_file( $live . $served . '/index.php' ) ? '/index.php' : '' );
+			$index  = is_file( $live . $served . '/index.php' );
+			$marker = $served . ( $index ? '/index.php' : '' );
 			$scan   = realpath( $this->cfg['path'] ) . '/';
 			$old    = [];
 			foreach ( (array) $this->readDir( $releases ) as $name ) {
 				$dir     = $releases . '/' . $name;
-				$release = ! is_link( $dir ) && is_dir( $dir ) && file_exists( $dir . $marker );
+				$release = ! is_link( $dir ) && is_dir( $dir ) && ( $index ? is_file( $dir . $marker ) : is_dir( $dir . $marker ) );
 				if ( $dir !== $live && $release && 0 !== strpos( $scan, $dir . '/' ) ) {
 					$old[] = $dir;
 				}
