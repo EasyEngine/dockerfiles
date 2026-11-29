@@ -527,6 +527,10 @@ shortlink_fixture "$WORK/shortlinkoff" app Off
 shortwplink_fixture "$WORK/shortwplink"
 scan shortwplink "$WORK/shortwplink" wp /var/www/htdocs 8.0 600 -e COMPAT_WP_SUPPORTED=6.8
 scan shortlinkoff-on "$WORK/shortlinkoff" php /var/www/htdocs 8.0 600 -e COMPAT_SERVED=/var/www/htdocs/public -e COMPAT_SHORT_OPEN_TAG=1
+shortinilink_fixture "$WORK/shortinilink" On
+scan shortinilink "$WORK/shortinilink" php /var/www/htdocs 8.0 600 -e COMPAT_SERVED=/var/www/htdocs/public
+shortinilink_fixture "$WORK/shortinilinkoff" Off
+scan shortinilinkoff-on "$WORK/shortinilinkoff" php /var/www/htdocs 8.0 600 -e COMPAT_SERVED=/var/www/htdocs/public -e COMPAT_SHORT_OPEN_TAG=1
 for v in flat release; do shortiniwp_fixture "$WORK/shortiniwp-$v" "$v"; done
 scan shortiniwp-flat "$WORK/shortiniwp-flat" wp /var/www/htdocs 8.0 600 -e COMPAT_WP_SUPPORTED=6.8
 scan shortiniwp-release "$WORK/shortiniwp-release" wp /var/www/htdocs/current 8.0 600 -e COMPAT_WP_SUPPORTED=6.8

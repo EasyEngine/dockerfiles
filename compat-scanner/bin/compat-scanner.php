@@ -128,7 +128,7 @@ final class Scanner {
 	private $seenDirs = [];
 	/** @var array<int,array<int,bool>> Listed files by device and inode. */
 	private $seenFiles = [];
-	/** @var array<int,array<int,bool>> .user.ini files read, by device and inode: another name of one may be code. */
+	/** @var array<int,array<int,string>> Real directory of the .user.ini files read, by device and inode: another name of one may be code. */
 	private $seenInis = [];
 	/** @var array<string,string|false> Real paths of the site path and content root when listed. */
 	private $pins = [];
@@ -335,11 +335,19 @@ final class Scanner {
 	/** userIni() once per file, whichever route reaches it. */
 	private function userIniOnce( string $path, string $real ): void {
 		$st = @stat( $real );
-		if ( false === $st || isset( $this->seenInis[ $st['dev'] ][ $st['ino'] ] ) ) {
+		if ( false === $st ) {
 			return;
 		}
-		$this->seenInis[ $st['dev'] ][ $st['ino'] ] = true;
-		$this->userIni( $path, $real );
+		$dir   = (string) $this->resolve( dirname( $path ) );
+		$first = $this->seenInis[ $st['dev'] ][ $st['ino'] ] ?? null;
+		if ( null === $first ) {
+			$this->seenInis[ $st['dev'] ][ $st['ino'] ] = $dir;
+			$this->userIni( $path, $real, $dir );
+		} elseif ( isset( $this->shortIni[ $first ] ) ) {
+			// PHP reads a linked .user.ini as this directory's own.
+			$this->shortIni[ $dir ]             = $this->shortIni[ $first ];
+			$this->shortIni[ dirname( $path ) ] = $this->shortIni[ $first ];
+		}
 	}
 
 	/**
@@ -347,7 +355,7 @@ final class Scanner {
 	 * zend.script_encoding (PHP then reads the code in another encoding than PHPCS), makes the file itself an unreadable
 	 * entry, as EE does for its ini files.
 	 */
-	private function userIni( string $path, string $real ): void {
+	private function userIni( string $path, string $real, string $dir ): void {
 		$fh = open_regular( $real );
 		if ( null === $fh ) {
 			return;
@@ -366,7 +374,6 @@ final class Scanner {
 				$value = preg_match( '/^\s*(?:\[[^\]]*\]\s*)*' . $keys . '\s*=(.*)$/', $part, $m ) ? ini_value( $m[2] ) : '';
 				$key   = $m[1] ?? '';
 				if ( 'short_open_tag' === $key ) {
-					$dir = (string) $this->resolve( dirname( $path ) );
 					// PHP's boolean: on, yes or true, else the number (an unquoted Off reads as '').
 					$on = in_array( strtolower( $value ), [ 'on', 'yes', 'true' ], true ) || 0 !== (int) $value;
 					// The doc root's own value is matched by real path, an On below it by either name.

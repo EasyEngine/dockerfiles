@@ -1456,6 +1456,14 @@ shortshared_fixture() {
 	printf '<html>\n<? $x = each( $a ); ?>\n' > "$h/$2/view.php"
 	chmod -R a+rX "$1"
 }
+# shortinilink_fixture <app-dir> <On|Off>: the doc root htdocs/public's .user.ini links to htdocs/app/.user.ini, which sets short_open_tag and which the walk reads first.
+shortinilink_fixture() {
+	local h="$1/htdocs"
+	mkdir -p "$h/app" "$h/public" && printf 'short_open_tag = %s\n' "$2" > "$h/app/.user.ini"
+	ln -s ../app/.user.ini "$h/public/.user.ini"
+	printf '<html>\n<? $x = each( $a ); ?>\n' > "$h/public/view.php"
+	chmod -R a+rX "$1"
+}
 # gatechain_fixture <app-dir>: package files loaded only from the next minors on through if/elseif chains (PHP 8.4 syntax in x.php, a PHP 8.2 class in b81.php), and loads that don't gate them.
 gatechain_fixture() {
 	local v="$1/htdocs/vendor" d

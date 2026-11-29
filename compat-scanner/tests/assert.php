@@ -1205,6 +1205,8 @@ foreach ( [ 'app' => 'directory:app::view.php', 'zz' => 'directory:public::share
 }
 eq( finding_files( report( 'shortwplink' ) ), [ 'plugin:p::view.php' ], 'shortwplink: a .user.ini On in a plugin linked in from outside the doc root counts' );
 eq( finding_files( report( 'shortlinkoff-on' ) ), [], "shortlinkoff-on: a linked doc root's .user.ini Off holds over the default" );
+eq( finding_files( report( 'shortinilink' ) ), [ 'directory:public::view.php' ], "shortinilink: a .user.ini linked into the doc root counts there, whichever name the walk reads first" );
+eq( finding_files( report( 'shortinilinkoff-on' ) ), [], "shortinilinkoff-on: a .user.ini Off linked into the doc root holds over the default there" );
 foreach ( [ 'shortiniwp-flat', 'shortiniwp-release' ] as $name ) {
 	eq( finding_files( report( $name ) ), [ 'plugin:p::view.php' ], "$name: a WordPress root's .user.ini turns short tags on for its plugins" );
 }
