@@ -156,6 +156,8 @@ final class Scanner {
 	private $skippedDirs = [];
 	/** @var string A PHP open tag, as a regex. */
 	private $openTag;
+	/** @var array<string,array> loadsIn() of each directory read, by path. */
+	private $loads = [];
 	/** @var string What sniff() matches in a file's first SNIFF_BYTES, as one regex (no NUL anywhere, then an open tag), for the manifest. */
 	private $sniffRegex;
 
@@ -2336,22 +2338,41 @@ final class Scanner {
 	 * Every string naming it there must sit in `if ( \PHP_VERSION_ID >= N ) { require __DIR__ . '/name'; }`, N above the target.
 	 */
 	private function loadedOnlyAbove( string $real ): bool {
+		$dir  = dirname( $real );
+		$name = basename( $real );
+		// Read once per directory: a flat legacy dir can have hundreds of files the lint fails.
+		$this->loads[ $dir ] = $this->loads[ $dir ] ?? $this->loadsIn( $dir );
+		$above = 0;
+		$all   = 0;
+		foreach ( $this->loads[ $dir ] as $file => $names ) {
+			if ( $file !== $name && isset( $names[ $name ] ) ) {
+				$above += $names[ $name ][0];
+				$all   += $names[ $name ][1];
+			}
+		}
+		return $above > 0 && $above === $all;
+	}
+
+	/** @return array<string,array<string,int[]>> Per code file here, the code file names its strings end in: [ required only above the target, all ]. */
+	private function loadsIn( string $dir ): array {
 		list( $major, $minor ) = explode( '.', $this->cfg['version'] );
 		$target = $major * 10000 + $minor * 100;
-		$name   = preg_quote( basename( $real ), '/' );
-		$load   = '(?:return )?(?:require|include)(?:_once)? __DIR__ \. ([\'"])\/' . $name . '\2 ; \}';
-		$gated  = 0;
-		foreach ( (array) $this->readDir( dirname( $real ) ) as $sibling ) {
-			$code = $this->isPhpName( $sibling ) ? code_words( dirname( $real ) . '/' . $sibling ) : '';
-			$all  = preg_match_all( '/[\'"][^\'"]*\b' . $name . '[\'"]/', $code );
-			preg_match_all( '/\bif \( \\\\?PHP_VERSION_ID >= ([1-9][0-9]*) \) \{ ' . $load . '/', $code, $m );
-			$above = count( array_filter( $m[1], static function ( $n ) use ( $target ) { return (int) $n > $target; } ) );
-			if ( $above !== $all ) {
-				return false;
+		$gate   = '/\bif \( \\\\?PHP_VERSION_ID >= ([1-9][0-9]*) \) \{ (?:return )?(?:require|include)(?:_once)? __DIR__ \. ([\'"])\/([^\/\'"]+)\2 ; \}/';
+		$loads  = [];
+		foreach ( (array) $this->readDir( $dir ) as $file ) {
+			$code = $this->isPhpName( $file ) ? code_words( $dir . '/' . $file ) : '';
+			preg_match_all( '/[\'"](?:[^\'"]*\/)?([^\/\'"]+)[\'"]/', $code, $strings );
+			foreach ( array_filter( $strings[1], [ $this, 'isPhpName' ] ) as $named ) {
+				$loads[ $file ][ $named ] = [ $loads[ $file ][ $named ][0] ?? 0, ( $loads[ $file ][ $named ][1] ?? 0 ) + 1 ];
 			}
-			$gated += $above;
+			preg_match_all( $gate, $code, $gates, PREG_SET_ORDER );
+			foreach ( $gates as $m ) {
+				if ( (int) $m[1] > $target ) {
+					$loads[ $file ][ $m[3] ][0]++;
+				}
+			}
 		}
-		return $gated > 0;
+		return $loads;
 	}
 
 	private function lintRun( array $paths, float $cap ): array {
