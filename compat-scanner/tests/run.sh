@@ -386,6 +386,13 @@ scan secretroot "$WORK/secretroot/app" wp /var/www/htdocs 8.4 600 \
 	--mount "type=bind,src=$WORK/secretroot/secrets,dst=/mnt/secrets,readonly" --mount "type=bind,src=$WORK/secretroot/one.php,dst=/srv/one.php,readonly" \
 	-e COMPAT_EXTRA_ROOTS=$'/mnt/secrets\n/srv/one.php'
 
+# wp-content linked out of the WordPress directory: the code beside its target is walked too.
+for v in shared away app mount; do contentout_fixture "$WORK/contentout-$v" "$v"; done
+scan contentout-shared "$WORK/contentout-shared" wp /var/www/htdocs/current 8.4 600
+for v in away app; do scan "contentout-$v" "$WORK/contentout-$v" wp /var/www/htdocs 8.4 600; done
+scan contentout-mount "$WORK/contentout-mount" wp /var/www/htdocs 8.4 600 \
+	--mount "type=bind,src=$WORK/contentout-mount-mnt,dst=/mnt/shared,readonly" -e COMPAT_EXTRA_ROOTS=/mnt/shared
+
 # Prepend and append targets (COMPAT_REQUIRE, .user.ini): each must be a file the scan read.
 require_fixture "$WORK/require"
 scan require "$WORK/require" wp /var/www/htdocs 8.4 600 \

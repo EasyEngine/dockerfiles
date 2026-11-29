@@ -908,6 +908,17 @@ eq( finding_files( report( 'secretroot' ) ), [ 'other:wp-config.php::htdocs/wp-c
 $file_root = nc( 'directory', '/srv/one.php', null, './', 'unreadable' );
 eq( report( 'secretroot' )['not_checked'] ?? null, [ $file_root ], 'secretroot: a root that is a file is unreadable' );
 
+$content_out = [
+	'shared' => [ 'directory:htdocs::shared/lib.php', 'directory:htdocs::shared/vendor/acme/x.php' ],
+	'away'   => [ 'directory:content::lib/x.php' ],
+	'app'    => [ 'directory:htdocs/app::bootstrap.php', 'directory:htdocs/app::vendor/x.php' ],
+	'mount'  => [ 'directory:/mnt/shared::lib/x.php' ],
+];
+foreach ( $content_out as $v => $want ) {
+	$r = report( "contentout-$v" );
+	eq( [ finding_files( $r ), $r['not_checked'] ?? null ], [ $want, [] ], "contentout-$v: code beside a wp-content outside the WordPress directory is checked" );
+}
+
 eq( counts( 'require' ), [ 'ok', null, 0, 1, 7 ], 'require: prepend and append targets the scan didn\'t read give no verdict' );
 eq(
 	array_column( report( 'require' )['not_checked'] ?? [], 'file' ),

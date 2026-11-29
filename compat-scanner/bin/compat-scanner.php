@@ -807,16 +807,13 @@ final class Scanner {
 	}
 
 	/**
-	 * outOfScope(), except that a real directory (not reached through a link) above the scan root is walked:
-	 * htdocs may link into the app beside it (`htdocs -> project/app/public`); the root itself stays out.
+	 * outOfScope(), except that a real directory (not reached through a link) above the scan root or the content root is
+	 * walked: htdocs may link into the app beside it (`htdocs -> project/app/public`), wp-content into a shared/ dir
+	 * holding other code; the roots themselves stay out.
 	 */
 	private function inScope( string $path, string $real ): bool {
-		return ! $this->outOfScope( $real ) || ( $path === $real && $this->holdsRoot( $real ) );
-	}
-
-	/** A directory above the scan root other than the mount itself. */
-	private function holdsRoot( string $real ): bool {
-		return MOUNT_ROOT !== $real && null !== $this->rootReal && 0 === strpos( $this->rootReal . '/', $real . '/' ) && $this->rootReal !== $real;
+		$why = $this->scopeWhy( $real );
+		return null === $why || ( 'anchor' === $why && $path === $real && ! in_array( $real, [ MOUNT_ROOT, $this->rootReal, $this->contentReal ], true ) );
 	}
 
 	private function walk( string $dir, int $comp ): void {

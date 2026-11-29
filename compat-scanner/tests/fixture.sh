@@ -1084,3 +1084,44 @@ relshared_fixture() {
 	ln -s releases/5 "$1/htdocs/current"
 	chmod -R a+rX "$1"
 }
+
+# contentout_fixture <app-dir> <shared|away|app|mount>: wp-content links out of the WordPress directory, with code beside
+# its target: a shared/ dir of a release layout, a dir beside htdocs, a dir inside htdocs, or a mount (<app-dir>-mnt, at
+# /mnt/shared in run.sh).
+contentout_fixture() {
+	local a=$1 h="$1/htdocs" c
+	case $2 in
+		shared)
+			wp_core "$h/releases/3" 6.8.3
+			c="$h/shared"
+			ln -s ../../shared/wp-content "$h/releases/3/wp-content"
+			ln -s ../../shared/wp-config.php "$h/releases/3/wp-config.php"
+			php_file "$c/wp-config.php" "require __DIR__ . '/vendor/acme/x.php';"
+			php_file "$c/vendor/acme/x.php" 'each( $a );'
+			php_file "$c/lib.php" 'each( $a );'
+			ln -s releases/3 "$h/current"
+			;;
+		away)
+			wp_core "$h" 6.8.3
+			c="$a/content"
+			ln -s /var/www/content/wp-content "$h/wp-content"
+			php_file "$c/lib/x.php" 'each( $a );'
+			;;
+		app)
+			wp_core "$h" 6.8.3
+			c="$h/app/content"
+			ln -s app/content/wp-content "$h/wp-content"
+			php_file "$h/app/vendor/x.php" 'each( $a );'
+			php_file "$h/app/bootstrap.php" 'each( $a );'
+			;;
+		mount)
+			wp_core "$h" 6.8.3
+			c="$a-mnt"
+			ln -s /mnt/shared/wp-content "$h/wp-content"
+			php_file "$c/lib/x.php" 'each( $a );'
+			chmod -R a+rX "$c"
+			;;
+	esac
+	php_file "$c/wp-content/plugins/p/p.php" '/* Plugin Name: P */'
+	chmod -R a+rX "$a"
+}
