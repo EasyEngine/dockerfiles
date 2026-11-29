@@ -1318,7 +1318,6 @@ final class Scanner {
 		return (bool) preg_match( '/\.(?:' . implode( '|', TEMPLATE_EXTENSIONS ) . ')\z/i', $name );
 	}
 
-	/** `.phar` and the archive forms PHP's phar extension also opens (`.phar.tar`, `.phar.tar.gz`, `.phar.zip`, ...). */
 	/**
 	 * A `.stub` or `.tpl` under a `stubs/` or `templates/` dir of a Composer package, as Laravel's and PHPUnit's code generators ship them: filled in and written out, never run.
 	 */
@@ -1338,6 +1337,7 @@ final class Scanner {
 		return false;
 	}
 
+	/** `.phar` and the archive forms PHP's phar extension also opens (`.phar.tar`, `.phar.tar.gz`, `.phar.zip`, ...). */
 	private function isPharName( string $name ): bool {
 		return (bool) preg_match( PHAR_REGEX, $name );
 	}
