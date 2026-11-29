@@ -37,6 +37,10 @@ final class Guard {
 		if ( ! preg_match( '/^([\'"])(\d+)(?:\.(\d+))?(?:\.(\d+))?\1$/', $w[4], $v ) || ! preg_match( '/^([\'"])(<|lt|>=|ge)\1$/', $w[6], $c ) ) {
 			return null;
 		}
+		// PHP_VERSION_ID has two digits each for the minor and the patch version; '8.3.200' would read as 8.5.
+		if ( (int) ( $v[3] ?? 0 ) > 99 || (int) ( $v[4] ?? 0 ) > 99 ) {
+			return null;
+		}
 		$id = $v[2] * 10000 + (int) ( $v[3] ?? 0 ) * 100 + (int) ( $v[4] ?? 0 );
 		return in_array( $c[2], [ '<', 'lt' ], true ) ? [ 0, $id ] : [ $id, self::TOP ];
 	}

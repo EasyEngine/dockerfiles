@@ -28,6 +28,10 @@ $rows = [
 	[ 'e-missing', '8.0', 'fatal', 'reported', "if ( ! function_exists( 'each' ) ) { " . E . ' }' ],
 	[ 'e-other-name', '8.0', 'fatal', 'reported', "if ( function_exists( 'strlen' ) ) { " . E . ' }' ],
 	[ 'e-ver-high', '8.0', 'fatal', 'reported', 'if ( PHP_VERSION_ID < 80100 ) { ' . E . ' }' ],
+	// PHP_VERSION_ID can't hold a minor or patch version over 99.
+	[ 'e-vc-minor-big', '8.0', 'fatal', 'reported', "if ( version_compare( PHP_VERSION, '7.200', '>=' ) ) { " . E . ' }' ],
+	[ 'e-vc-patch-big', '8.0', 'fatal', 'reported', "if ( version_compare( PHP_VERSION, '7.4.9700', '>=' ) ) { " . E . ' }' ],
+	[ 'e-vc-patch-99', '8.0', 'fatal', 'reported', "if ( version_compare( PHP_VERSION, '7.4.99', '>=' ) ) { " . E . ' }' ],
 	[ 'e-else-exists', '8.0', 'fatal', 'reported', "if ( function_exists( 'each' ) ) { } else { " . E . ' }' ],
 	[ 'e-after', '8.0', 'fatal', 'reported', "if ( function_exists( 'each' ) ) { }\n" . E ],
 	// A guard around a function, class or closure decides only whether it exists; the call outside runs it.
