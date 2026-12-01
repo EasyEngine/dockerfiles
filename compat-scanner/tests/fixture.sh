@@ -19,7 +19,7 @@ wp_fixture() {
 	mkdir -p "$wc"
 	ln -s /var/www/htdocs/releases/1 "$app/htdocs/current"
 
-	# Core and code outside the public dir: never scanned.
+	# Core: never scanned. Code outside the public dir is.
 	php_file "$rel/wp-includes/core.php" 'each( $a );'
 	php_file "$rel/wp-settings.php" 'each( $a );'
 
@@ -27,7 +27,7 @@ wp_fixture() {
 	php_file "$app/htdocs/wp-config.php" "define( 'DB_NAME', 'wp' );
 $bad"
 	ln -s ../wp-config.php "$app/htdocs/releases/wp-config.php"
-	php_file "$app/htdocs/wp-content/plugins/outside/outside.php" 'each( $a );'
+	php_file "$app/htdocs/wp-content/plugins/outside/outside.php" "$bad"
 
 	# Plugin with a header and two removed functions.
 	php_file "$wc/plugins/legacy/legacy.php" "/**
@@ -83,10 +83,10 @@ function clean_plugin() { return 1; }'
 	php_file "$wc/plugins/loop/loop.php" '/* Plugin Name: Loop */'
 	ln -s /var/www/htdocs/current/wp-content/plugins/loop "$wc/plugins/loop/self"
 
-	# Syntax error plus a removed function: still tokenized and sniffed.
-	php_file "$wc/plugins/broken/broken.php" "/* Plugin Name: Broken */
+	# A syntax error: the lint's finding.
+	[ "$errors" = 1 ] && php_file "$wc/plugins/broken/broken.php" "/* Plugin Name: Broken */
 function broken( \$a, {
-$( [ "$errors" = 1 ] && printf '%s' 'each( $a );' )"
+each( \$a );"
 
 	# PHPCS annotations are ignored: none of these hides the error.
 	php_file "$wc/plugins/annotated/annotated.php" "/* Plugin Name: Annotated */
@@ -262,6 +262,7 @@ php_release_fixture() {
 	[ "$kind" = link ] && store="$h/release-store"
 	php_file "$h/index.php" '// front controller'
 	php_file "$store/1/app.php" 'each( $a );'
+	php_file "$store/1/public/index.php" 'require "../app.php";'
 	php_file "$store/2/app.php" 'each( $a );'
 	php_file "$store/2/public/index.php" 'require "../app.php";'
 	php_file "$store/hook.php" '// deploy hook'
@@ -344,7 +345,7 @@ each( \$a );"
 	ln -s ../../vendor/acme/plug-v "$wc/plugins/plug-v"
 	ln -s ../../shared/theme-in "$wc/themes/theme-in"
 	ln -s ../../shared/mu-link.php "$wc/mu-plugins/mu-link.php"
-	# Links into the root's core are unreadable entries (r7); into another install's core, its nested_wordpress entry.
+	# Links into the root's core are unreadable entries; into another install's core, its nested_wordpress entry.
 	ln -s ../wp-includes "$wc/inc"
 	ln -s ../wp/wp-load.php "$wc/load.php"
 	ln -s ../wp-includes/version.php "$wc/core-version.php"
@@ -427,6 +428,8 @@ ext_fixture() {
 	# Not code: never listed.
 	for f in readme.txt x.phps x.js; do php_file "$wc/plugins/ext/$f" 'each( $a );'; done
 	ln -s nowhere.inc "$wc/plugins/ext/gone.inc"
+	# A dangling link under a backup name still counts: the php container may see a file there.
+	ln -s nowhere.old "$wc/plugins/ext/gone.old"
 
 	# Only a lowercase .php file is a single-file plugin or a header candidate, as in WordPress.
 	php_file "$wc/plugins/legacy.inc" '/* Plugin Name: Not A Plugin */
@@ -462,6 +465,7 @@ ext_php_fixture() {
 # tempbackup_fixture <app-dir>: a clean plugin beside WordPress' rollback copies in wp-content/upgrade-temp-backup/.
 tempbackup_fixture() {
 	local wc="$1/htdocs/wp-content"
+	wp_core "$1/htdocs" 6.8.3
 	php_file "$wc/plugins/p/p.php" '/* Plugin Name: P */'
 	php_file "$wc/upgrade-temp-backup/plugins/old/old.php" '/* Plugin Name: Old */
 each( $a );'
@@ -597,6 +601,7 @@ nested_fixture() {
 	php_file "$h/old/index.php" 'each( $a );'
 	php_file "$h/old/xmlrpc.php" 'each( $a );'
 	php_file "$h/old/custom.php" 'each( $a );'
+	php_file "$h/old/wp-content/plugins/q/q.php" 'each( $a );'
 	php_file "$wc/plugins/fakecore/index.php" '/* Plugin Name: Fake Core */
 each( $a );'
 	php_file "$wc/plugins/fakecore/wp-settings.php" 'each( $a );'
@@ -644,7 +649,7 @@ cache_fixture() {
 	printf '<?php die(); ?><!DOCTYPE html><html><body>cached page</body></html>' > "$wc/cache/wp-cache-1a2b.php"
 	printf "<?php exit('Access denied'); ?>\\n<html></html>" > "$wc/cache/supercache/page.php"
 	printf "<?php if(!\\\\defined('ABSPATH')){return false;}\\nreturn array('key'=>'k','group'=>'options','data'=>array('a'=>1));\\n/*@DOCKET_CACHE_EOF*/" > "$wc/cache/docket-cache/0a1b2c.php"
-	printf '<?php exit; ?>data\\n<?php each( $a );\\n' > "$wc/cache/object/tail.php"
+	printf '<?php exit; ?>data\n<?php each( $a );\n' > "$wc/cache/object/tail.php"
 	# Too large to read to the end: scanned like other code, not counted as data.
 	{ printf '<?php exit; ?>'; head -c 9000000 /dev/zero | tr '\0' a; } > "$wc/cache/object/huge.php"
 	chmod -R a+rX "$1"
@@ -724,6 +729,7 @@ oldlink_fixture() {
 	php_file "$h/releases/1/vendor/autoload.php" '$f = create_function( "", "" );'
 	php_file "$h/releases/1/h.php" 'each( $a );'
 	php_file "$h/releases/1/lib/l.php" 'each( $a );'
+	php_file "$h/releases/1/public/index.php" 'require "../vendor/autoload.php";'
 	printf 'notes\n' > "$h/releases/1/notes.txt"
 	php_file "$h/releases/2/public/index.php" 'require "../vendor/autoload.php";'
 	ln -s /var/www/htdocs/releases/1/vendor "$h/releases/2/vendor"
@@ -791,16 +797,6 @@ phphome_fixture() {
 	chmod 0700 "$a/.emptylocked" "$a/.locked2"
 }
 
-# homebudget_fixture <app-dir>: a php site with a code-free dot dir and a code-free node_modules beside the code.
-homebudget_fixture() {
-	local a=$1
-	php_file "$a/htdocs/index.php" 'echo 1;'
-	mkdir -p "$a/.cache" "$a/htdocs/node_modules/a"
-	printf 'data\n' > "$a/.cache/blob.bin"
-	printf 'readme\n' > "$a/htdocs/node_modules/a/readme"
-	chmod -R a+rX "$a"
-}
-
 # slowcode_fixture <app-dir>: a code-named file that keeps PHPCompatibility looping (an unterminated nested string, as in
 # PHPCS's own DoubleQuotedStringTest.inc), beside clean files and one with an error, all in one batch.
 slowcode_fixture() {
@@ -808,7 +804,7 @@ slowcode_fixture() {
 	php_file "$p/p.php" '/* Plugin Name: P */'
 	php_file "$p/a.php" 'echo 1;'
 	printf '<?php\n"${foo["${bar\n' > "$p/slow.php"
-	php_file "$p/z.php" 'each( $a );'
+	php_file "$p/z.php" 'ereg( "a", "b" );'
 	chmod -R a+rX "$1"
 }
 
@@ -819,5 +815,927 @@ bigstdin_fixture() {
 	php_file "$p/p.php" '/* Plugin Name: P */'
 	{ printf '<?php\n'; for i in $(seq 1 40000); do printf '$a%d = 1; // padding padding\n' "$i"; done; printf 'each( $a );\n'; } > "$p/BIG.PHP"
 	{ printf '<?php\n/*\n'; head -c 17825792 /dev/zero | tr '\0' 'x'; printf '\n*/\neach( $a );\n'; } > "$p/HUGE.PHP"
+	chmod -R a+rX "$1"
+}
+
+# bak_fixture <app-dir>: backup copies with errors, never read, even one wp-config.php requires (an accepted miss).
+bak_fixture() {
+	local h="$1/htdocs"
+	php_file "$h/wp-settings.php"
+	mkdir -p "$h/wp-includes"
+	php_file "$h/wp-config.php" "require __DIR__ . '/wp-config.php.orig';"
+	php_file "$h/wp-config.php.orig" 'each( $a );'
+	php_file "$h/wp-content/themes/t/functions.php" 'echo 1;'
+	php_file "$h/wp-content/themes/t/functions.php.bak" 'each( $a );'
+	php_file "$h/wp-content/themes/t/OLD.PHP.SAVE" 'each( $a );'
+	php_file "$h/dump.sql" 'each( $a );'
+	chmod -R a+rX "$1"
+}
+
+# wp_core <dir> <version>: a WordPress install's core, with each() in it, which is never scanned.
+wp_core() {
+	php_file "$1/wp-settings.php" 'each( $a );'
+	php_file "$1/wp-includes/version.php" "\$wp_version = '$2';"
+	php_file "$1/wp-admin/admin.php" 'each( $a );'
+}
+
+# wpapp_fixture <app-dir>: WordPress in htdocs, and code beside it in /var/www: a vendor/ dir, adminer.php, a full copy
+# of an older install, and a WP-CLI package in the www-data home.
+wpapp_fixture() {
+	local a=$1
+	wp_core "$a/htdocs" 6.8.3
+	php_file "$a/htdocs/wp-config.php" "require __DIR__ . '/../vendor/autoload.php';"
+	php_file "$a/htdocs/wp-content/plugins/p/p.php" '/* Plugin Name: P */'
+	php_file "$a/htdocs/wp-content/uploads/u.php" 'each( $a );'
+	printf '<?php each( $a );\n' > "$a/htdocs/wp-content/uploads/not-sniffed"
+	php_file "$a/vendor/autoload.php" 'each( $a );'
+	php_file "$a/adminer.php" 'each( $a );'
+	wp_core "$a/htdocs-backup" 6.1.1
+	php_file "$a/htdocs-backup/wp-content/plugins/q/q.php" 'each( $a );'
+	php_file "$a/.wp-cli/packages/vendor/x/legacy.php" 'each( $a );'
+	chmod -R a+rX "$a"
+}
+
+# nolive_fixture <app-dir>: the scan path isn't an install (no wp-settings.php there); one install beside it.
+nolive_fixture() {
+	local a=$1
+	php_file "$a/htdocs/wp-content/uploads/u.php" 'each( $a );'
+	printf '<?php each( $a );\n' > "$a/htdocs/wp-content/uploads/sniffed"
+	wp_core "$a/htdocs/wp" 6.8.1
+	chmod -R a+rX "$a"
+}
+
+# phpwpcore_fixture <app-dir>: a php site holding a WordPress copy, whose core PHPCompatibility would flag.
+phpwpcore_fixture() {
+	local h="$1/htdocs"
+	php_file "$h/index.php" 'echo 1;'
+	wp_core "$h/blog" 6.8.3
+	php_file "$h/blog/wp-includes/class-x.php" 'each( $a );'
+	php_file "$h/blog/wp-content/plugins/p/p.php" '/* Plugin Name: P */'
+	chmod -R a+rX "$1"
+}
+
+# mountcore_fixture <app-dir>: WordPress 6.8.3 in htdocs; <app-dir>-61 holds a 6.1.1 wp-includes that run.sh mounts over it.
+mountcore_fixture() {
+	wp_core "$1/htdocs" 6.8.3
+	php_file "$1/htdocs/wp-content/plugins/p/p.php" '/* Plugin Name: P */'
+	php_file "$1-61/version.php" "\$wp_version = '6.1.1';"
+	chmod -R a+rX "$1" "$1-61"
+}
+
+# wpquotes_fixture <app-dir>: version.php in either quote style; a double-quoted value PHP would expand, or one over 64
+# characters, stays unknown.
+wpquotes_fixture() {
+	local a=$1
+	wp_core "$a/htdocs" 6.8.3
+	php_file "$a/htdocs/wp-includes/version.php" '$wp_version = "6.8.3";'
+	wp_core "$a/single" 6.9.1
+	wp_core "$a/dollar" 6.8.1
+	php_file "$a/dollar/wp-includes/version.php" '$wp_version = "6.8.$x";'
+	wp_core "$a/brace" 6.8.1
+	php_file "$a/brace/wp-includes/version.php" '$wp_version = "6.8.{$x}";'
+	# 64 characters is the longest version kept; one more is unknown.
+	wp_core "$a/max" "6.8.$(printf 'a%.0s' {1..60})"
+	wp_core "$a/long" "6.8.$(printf 'a%.0s' {1..61})"
+	chmod -R a+rX "$a"
+}
+
+# wpold_fixture <app-dir>: a WordPress CI/CD site, htdocs/current -> releases/3, with errors in the old releases; each
+# release has the index.php nginx serves.
+wpold_fixture() {
+	local h="$1/htdocs"
+	wp_core "$h/releases/3" 6.8.3
+	php_file "$h/releases/3/wp-content/plugins/p/p.php" '/* Plugin Name: P */'
+	php_file "$h/releases/1/wp-content/plugins/old/old.php" 'each( $a );'
+	php_file "$h/releases/2/x.php" 'each( $a );'
+	for r in 1 2 3; do php_file "$h/releases/$r/index.php" 'echo 1;'; done
+	ln -s releases/3 "$h/current"
+	chmod -R a+rX "$1"
+}
+
+# extraroot_fixture <dir>: <dir>/app with uploads linked to /mnt/media/uploads; <dir>/media and <dir>/shared, mounted
+# by run.sh at /mnt/media and /srv/shared.
+extraroot_fixture() {
+	local wc="$1/app/htdocs/wp-content"
+	wp_core "$1/app/htdocs" 6.8.3
+	php_file "$wc/plugins/p/p.php" '/* Plugin Name: P */'
+	ln -s /mnt/media/uploads "$wc/uploads"
+	php_file "$1/media/uploads/2026/x.php" 'each( $a );'
+	printf 'GIF89a' > "$1/media/uploads/2026/a.gif"
+	php_file "$1/shared/lib/y.inc" 'each( $a );'
+	printf '<?php each( $a );\n' > "$1/shared/lib/noext"
+	chmod -R a+rX "$1"
+}
+
+# require_fixture <app-dir>: prepend and append values in .user.ini files; run.sh adds COMPAT_REQUIRE.
+require_fixture() {
+	local h="$1/htdocs"
+	wp_core "$h" 6.8.3
+	php_file "$h/wordfence-waf.php" 'echo 1;'
+	printf 'notes\n' > "$h/notes.txt"
+	printf '<?php __HALT_COMPILER();' > "$h/wp-cli.phar"
+	printf 'auto_prepend_file = "/var/www/htdocs/wordfence-waf.php" ; Wordfence\nauto_append_file = none\n' > "$h/.user.ini"
+	mkdir -p "$h/wp-content/uploads"
+	printf "auto_prepend_file='waf.php'\nauto_append_file = /opt/append.php\n" > "$h/wp-content/uploads/.user.ini"
+	chmod -R a+rX "$1"
+}
+
+# phar_fixture <app-dir> <none|named|upper|split|pharmacy>: phars, and a plugin file naming one (or a word starting `.phar`).
+phar_fixture() {
+	local p="$1/htdocs/wp-content/plugins/p" pad
+	wp_core "$1/htdocs" 6.8.3
+	php_file "$p/p.php" '/* Plugin Name: P */'
+	printf '<?php __HALT_COMPILER();' > "$1/htdocs/wp-cli.phar"
+	printf '<?php __HALT_COMPILER();' > "$p/lib.phar"
+	case $2 in
+		named) php_file "$p/boot.php" "include 'phar://' . __DIR__ . '/lib.phar/x.php';" ;;
+		upper) php_file "$p/boot.php" "\$x = 'LIB.PHAR';" ;;
+		pharmacy) php_file "$p/boot.php" "echo 'https://shop.example.pharmacy/';" ;;
+		split)
+			# `.phar` across the first 64 KiB read: 8 bytes of tag and comment start, then the pad, then `*/ $x = 'l`.
+			pad=$(head -c 65516 /dev/zero | tr '\0' a)
+			printf "<?php\n/*%s*/ \$x = 'l.phar';\n" "$pad" > "$p/boot.php"
+			;;
+	esac
+	chmod -R a+rX "$1"
+}
+
+# lint_fixture <app-dir>: files PHP 8.4 can't parse though PHPCompatibility passes them, also templates with text before their tag, and files it can.
+lint_fixture() {
+	local p="$1/htdocs/wp-content/plugins/p"
+	wp_core "$1/htdocs" 6.8.3
+	php_file "$p/p.php" '/* Plugin Name: P */'
+	printf '<?php\n#[Production]\ndefine( "A", 1 );\n' > "$p/attr.php"
+	printf '<?php\necho 1;\n/* never closed\n' > "$p/unclosed.php"
+	printf '<?php\n$x = "a" |> strtoupper(...);\n' > "$p/pipe.php"
+	printf '<?xml version="1.0"?>\n<feed><?php echo 1; ?></feed>\n' > "$p/feed.php"
+	php_file "$p/dup1.php" 'function same() {}'
+	php_file "$p/dup2.php" 'function same() {}'
+	mkdir -p "$p/views" && printf '<p>\n<?php function ( { ?>\n' > "$p/views/broken.tpl"
+	printf '<div>\n<?php\n#[Production]\ndefine( "A", 1 );\n' > "$p/views/attr.tpl"
+	printf '<p>hi</p>\n<?php echo 1;\n/* never closed\n' > "$p/views/unclosed.tpl"
+	chmod -R a+rX "$1"
+}
+
+# longline_fixture <app-dir>: a php site with a .user.ini and a version.php of one 64 MiB line, a .user.ini whose last line, with no line break, is exactly as long as the scanner's line buffer, and a version.php of 48 long version lines.
+longline_fixture() {
+	local h="$1/htdocs"
+	php_file "$h/index.php" 'echo 1;'
+	mkdir -p "$h/edge"
+	truncate -s 64M "$h/.user.ini"
+	head -c 1048575 /dev/zero | tr '\0' ' ' > "$h/edge/.user.ini"
+	wp_core "$h/blog" 6.8.3
+	truncate -s 64M "$h/blog/wp-includes/version.php"
+	wp_core "$h/many" 6.8.3
+	line="\$wp_version = '$(head -c 1000000 /dev/zero | tr '\0' 1)';"
+	for _ in $(seq 48); do printf '%s\n' "$line"; done > "$h/many/wp-includes/version.php"
+	chmod -R a+rX "$1"
+}
+
+# bigdecl_fixture <app-dir>: a php site whose gen.php declares 1,800 classes of 650-character names (a list longer than the scanner's line), beside an index.php that calls each().
+bigdecl_fixture() {
+	local h="$1/htdocs" pad
+	printf -v pad '%650s' '' && pad=${pad// /x}
+	php_file "$h/index.php" '$a = [ 1 ]; each( $a );'
+	for i in $(seq 1800); do printf 'class C%s%d {}\n' "$pad" "$i"; done | php_file "$h/gen.php" "$(cat)"
+	chmod -R a+rX "$1"
+}
+
+# userini_fixture <app-dir>: a php site with one .user.ini per line style PHP reads (plain, BOM, CR only, CRLF, a
+# section on the same line), each prepending a text file the scan doesn't read, and two setting the source encoding.
+userini_fixture() {
+	local h="$1/htdocs" d
+	php_file "$h/index.php" 'echo 1;'
+	for d in plain bom cr crlf section; do mkdir -p "$h/$d" && printf 'notes\n' > "$h/$d/pre.txt"; done
+	printf 'auto_prepend_file = /var/www/htdocs/plain/pre.txt\n' > "$h/plain/.user.ini"
+	printf '\xEF\xBB\xBFauto_prepend_file = /var/www/htdocs/bom/pre.txt\n' > "$h/bom/.user.ini"
+	printf '; WAF\rauto_prepend_file = /var/www/htdocs/cr/pre.txt\r' > "$h/cr/.user.ini"
+	printf '; WAF\r\nauto_prepend_file = /var/www/htdocs/crlf/pre.txt\r\n' > "$h/crlf/.user.ini"
+	printf '[PHP] auto_prepend_file = /var/www/htdocs/section/pre.txt\n' > "$h/section/.user.ini"
+	# The source encoding PHP reads with: set in one, switched off in the other.
+	mkdir -p "$h/sjis" "$h/off"
+	printf 'zend.multibyte = On\nzend.script_encoding = SJIS\n' > "$h/sjis/.user.ini"
+	printf 'zend.multibyte = 0\nzend.script_encoding = none\n' > "$h/off/.user.ini"
+	chmod -R a+rX "$1"
+}
+
+# coreini_fixture <app-dir>: a WordPress CI/CD site, htdocs/current -> releases/2, with a .user.ini in the live core, in the core of an install below it and in the old release (never served), each prepending a file there; and a .user.ini link in each core that dangles or leaves /var/www.
+coreini_fixture() {
+	local h="$1/htdocs" r
+	for r in 1 2; do wp_core "$h/releases/$r" 6.8.3 && php_file "$h/releases/$r/index.php" 'echo 1;'; done
+	php_file "$h/releases/2/wp-admin/waf.php" 'each( $a );'
+	printf 'auto_prepend_file = /var/www/htdocs/current/wp-admin/waf.php\n' > "$h/releases/2/wp-admin/.user.ini"
+	wp_core "$h/releases/2/blog" 6.8.1
+	printf 'auto_prepend_file = /var/www/htdocs/current/blog/wp-includes/boot.php\n' > "$h/releases/2/blog/wp-includes/.user.ini"
+	php_file "$h/releases/1/boot.php" 'each( $a );'
+	ln -s /var/www/nowhere.ini "$h/releases/2/wp-includes/.user.ini"
+	ln -s /etc/passwd "$h/releases/2/blog/wp-admin/.user.ini"
+	printf 'auto_prepend_file = /var/www/htdocs/releases/1/boot.php\n' > "$h/releases/1/.user.ini"
+	ln -s releases/2 "$h/current"
+	chmod -R a+rX "$1"
+}
+
+# secretroot_fixture <dir>: <dir>/app's wp-config.php links into <dir>/secrets, which run.sh mounts at /mnt/secrets;
+# <dir>/one.php is mounted as a file where a directory is expected.
+secretroot_fixture() {
+	wp_core "$1/app/htdocs" 6.8.3
+	php_file "$1/secrets/wp-config.php" 'each( $a );'
+	ln -s /mnt/secrets/wp-config.php "$1/app/htdocs/wp-config.php"
+	php_file "$1/one.php" 'each( $a );'
+	chmod -R a+rX "$1"
+}
+
+# nohtdocs_fixture <app-dir> <missing|dangling>: a php site whose htdocs is missing or a dangling link, with code beside it;
+# <app-dir>-mnt is mounted by run.sh.
+nohtdocs_fixture() {
+	php_file "$1/lib/old.php" 'each( $a );'
+	[ "$2" = dangling ] && ln -s /var/www/nowhere "$1/htdocs"
+	php_file "$1-mnt/y.php" 'each( $a );'
+	chmod -R a+rX "$1" "$1-mnt"
+}
+
+# history_fixture <app-dir>: a WordPress site with text files that quote `<?php` after other text: the www-data shell
+# history `ee shell` leaves in /var/www, and a deploy script.
+history_fixture() {
+	wp_core "$1/htdocs" 6.8.3
+	php_file "$1/htdocs/wp-content/plugins/p/p.php" '/* Plugin Name: P */'
+	printf 'ls\necho "<?php phpinfo();" > info.php\nexit\n' > "$1/.bash_history"
+	printf '#!/bin/sh\nset -e\necho "<?php require \"boot.php\";" > "$1/index.php"\n' > "$1/htdocs/deploy.sh"
+	chmod -R a+rX "$1"
+}
+
+# native_fixture <app-dir>: global functions named like ones PHP added in 8.4, 8.5 and 8.6, unguarded, guarded by function_exists() on their name or a PHP_VERSION_ID bound below them (as in a Symfony polyfill bootstrap), in a namespace or as a method, or in a block that guards nothing (a braced global namespace, try, if ( true ), an include guard, a check on another name or a bound above, another function's body, an early return on the version); classes and interfaces named like ones PHP added in 8.1, 8.3 and 8.5, unguarded, guarded by the check that sees them or a PHP_VERSION_ID bound below them, by the wrong check or a bound above, or in a namespace; and declarations fatal on every version (a built-in, a function declared twice), also after one of a function PHP added in 8.4.
+native_fixture() {
+	local p="$1/htdocs/wp-content/plugins/p"
+	wp_core "$1/htdocs" 6.8.3
+	php_file "$p/p.php" '/* Plugin Name: P */'
+	php_file "$p/find.php" 'function array_find( $a, $f ) { return null; }'
+	# PHP 8.4 prints a deprecation for the first function while compiling, before the redeclare.
+	php_file "$p/legacy.php" 'function p_old( array $x = null ) {}
+function array_find( $a, $f ) { return null; }'
+	php_file "$p/first.php" 'if ( function_exists( "array_first" ) ) { return; }
+function Array_First( $a ) { return null; }'
+	php_file "$p/clamp.php" 'function clamp( $v, $min, $max ) { return $v; }'
+	php_file "$p/guarded.php" 'if ( ! function_exists( "array_last" ) ) {
+	function array_last( $a ) { return null; }
+}'
+	php_file "$p/alt.php" 'if ( ! function_exists( "array_last" ) ) :
+	function array_last( $a ) { return null; }
+endif;'
+	php_file "$p/ns.php" 'namespace P;
+function array_first( $a ) { return null; }'
+	php_file "$p/method.php" 'class C { function array_first( $a ) { return null; } }'
+	php_file "$p/strlen.php" 'function strlen( $s ) { return 0; }'
+	php_file "$p/twice.php" 'function p_twice() {}
+function p_twice() {}'
+	php_file "$p/fq.php" "if ( ! \\function_exists( 'Array_Last' ) ) {
+	function array_last( \$a ) { return null; }
+}"
+	php_file "$p/elseif.php" 'if ( false ) {
+} elseif ( ! function_exists( "array_last" ) ) {
+	function array_last( $a ) { return null; }
+}'
+	php_file "$p/nsbrace.php" 'namespace {
+	function array_first( $a ) { return null; }
+}'
+	php_file "$p/try.php" 'try {
+	function array_first( $a ) { return null; }
+} catch ( Error $e ) {}'
+	php_file "$p/iftrue.php" 'if ( true ) {
+	function array_last( $a ) { return null; }
+}'
+	php_file "$p/defined.php" 'if ( ! defined( "P_HELPERS" ) ) {
+	define( "P_HELPERS", 1 );
+	function array_last( $a ) { return null; }
+}'
+	php_file "$p/nested.php" 'function p_setup() {
+	function array_first( $a ) { return null; }
+}'
+	php_file "$p/other.php" 'if ( ! function_exists( "array_first" ) ) {
+	function array_last( $a ) { return null; }
+}'
+	php_file "$p/verguard.php" 'if ( \PHP_VERSION_ID < 80500 ) {
+	function array_first( $a ) { return null; }
+}'
+	php_file "$p/verhigh.php" 'if ( PHP_VERSION_ID < 80600 ) {
+	function array_last( $a ) { return null; }
+}'
+	php_file "$p/earlyver.php" 'if ( PHP_VERSION_ID >= 80500 ) {
+	return;
+}
+function array_first( $a ) { return null; }'
+	php_file "$p/sfboot.php" "if ( \\PHP_VERSION_ID >= 80500 ) {
+	return;
+}
+if ( ! function_exists( 'array_last' ) ) {
+	function array_last( array \$array ) { return null; }
+}"
+	php_file "$p/override.php" 'class Override {}'
+	php_file "$p/overrideguard.php" "if ( ! class_exists( 'Override' ) ) {
+	final class Override {}
+}"
+	php_file "$p/stub.php" 'if ( \PHP_VERSION_ID < 80300 ) {
+	final class Override {}
+}'
+	php_file "$p/stublate.php" 'if ( PHP_VERSION_ID < 80400 ) {
+	final class Override {}
+}'
+	php_file "$p/nodiscard.php" 'final class NoDiscard {}'
+	php_file "$p/nodiscardguard.php" 'if ( ! class_exists( "NoDiscard", false ) ) {
+	final class NoDiscard {}
+}'
+	php_file "$p/nsclass.php" 'namespace P;
+class Override {}
+final class NoDiscard {}'
+	php_file "$p/unitenum.php" "if ( ! class_exists( 'UnitEnum' ) ) {
+	interface UnitEnum {}
+}"
+	php_file "$p/backedenum.php" "if ( ! interface_exists( 'BackedEnum' ) ) {
+	interface BackedEnum {}
+}"
+	php_file "$p/poly.php" 'function array_find( $a, $f ) { return null; }
+function str_contains( $h, $n ) { return false; }'
+	php_file "$p/polytwice.php" 'function array_find( $a, $f ) { return null; }
+function p_poly() {}
+function p_poly() {}'
+	chmod -R a+rX "$1"
+}
+
+# relshared_fixture <app-dir>: a php CI/CD site, htdocs/current -> releases/5, with a shared/ dir kept in releases/ that
+# the live release requires; releases/4 is an old release; releases/3 has a directory where the live one has index.php.
+relshared_fixture() {
+	local r="$1/htdocs/releases"
+	php_file "$r/5/public/index.php" 'require __DIR__ . "/../../shared/lib.php";'
+	php_file "$r/4/public/index.php" 'each( $a );'
+	php_file "$r/shared/lib.php" 'each( $a );'
+	mkdir -p "$r/3/public/index.php" && php_file "$r/3/lib.php" 'each( $a );'
+	ln -s releases/5 "$1/htdocs/current"
+	chmod -R a+rX "$1"
+}
+
+# contentout_fixture <app-dir> <shared|away|app|mount>: wp-content links out of the WordPress directory, with code beside its target: a shared/ dir of a release layout, a dir beside htdocs, a dir inside htdocs, or a mount (<app-dir>-mnt, at /mnt/shared in run.sh).
+contentout_fixture() {
+	local a=$1 h="$1/htdocs" c
+	case $2 in
+		shared)
+			wp_core "$h/releases/3" 6.8.3
+			c="$h/shared"
+			ln -s ../../shared/wp-content "$h/releases/3/wp-content"
+			ln -s ../../shared/wp-config.php "$h/releases/3/wp-config.php"
+			php_file "$c/wp-config.php" "require __DIR__ . '/vendor/acme/x.php';"
+			php_file "$c/vendor/acme/x.php" 'each( $a );'
+			php_file "$c/lib.php" 'each( $a );'
+			ln -s releases/3 "$h/current"
+			;;
+		away)
+			wp_core "$h" 6.8.3
+			c="$a/content"
+			ln -s /var/www/content/wp-content "$h/wp-content"
+			php_file "$c/lib/x.php" 'each( $a );'
+			;;
+		app)
+			wp_core "$h" 6.8.3
+			c="$h/app/content"
+			ln -s app/content/wp-content "$h/wp-content"
+			php_file "$h/app/vendor/x.php" 'each( $a );'
+			php_file "$h/app/bootstrap.php" 'each( $a );'
+			;;
+		mount)
+			wp_core "$h" 6.8.3
+			c="$a-mnt"
+			ln -s /mnt/shared/wp-content "$h/wp-content"
+			php_file "$c/lib/x.php" 'each( $a );'
+			chmod -R a+rX "$c"
+			;;
+	esac
+	php_file "$c/wp-content/plugins/p/p.php" '/* Plugin Name: P */'
+	chmod -R a+rX "$a"
+}
+
+# inialias_fixture <app-dir>: a php site whose .user.ini, prepending a file the scan doesn't read, has a code-named hard link listed before it.
+inialias_fixture() {
+	local h="$1/htdocs"
+	php_file "$h/index.php" 'echo 1;'
+	mkdir -p "$h/alias" && printf 'notes\n' > "$h/alias/pre.txt"
+	printf 'auto_prepend_file = /var/www/htdocs/alias/pre.txt\n' > "$h/alias/.user.ini"
+	ln "$h/alias/.user.ini" "$h/alias/-.php"
+	chmod -R a+rX "$1"
+}
+
+# datacap_fixture <app-dir>: a `<?php exit; ?>` data file over 8 MiB in uploads/cache/.
+datacap_fixture() {
+	local u="$1/htdocs/wp-content/uploads/cache"
+	wp_core "$1/htdocs" 6.8.3
+	mkdir -p "$u"
+	{ printf '<?php exit; ?>'; head -c 9437184 /dev/zero | tr '\0' a; } > "$u/x.php"
+	chmod -R a+rX "$1"
+}
+
+# pharslow_fixture <app-dir>: a site holding a phar, and a sparse 64 GiB code file read for a phar reference.
+pharslow_fixture() {
+	local p="$1/htdocs/wp-content/plugins/p"
+	wp_core "$1/htdocs" 6.8.3
+	php_file "$p/p.php" '/* Plugin Name: P */'
+	printf '<?php __HALT_COMPILER();' > "$1/htdocs/wp-cli.phar"
+	printf '<?php\n' > "$p/big.php"
+	truncate -s 64G "$p/big.php"
+	chmod -R a+rX "$1"
+}
+
+# burst_fixture <app-dir>: a php site with 400 small files and 2 broken ones, so each batch's lint fails and every file of it is linted on its own, one quick run after another.
+burst_fixture() {
+	local h="$1/htdocs" i
+	for i in $(seq -w 400); do php_file "$h/lib/f$i.php" "echo '$i';"; done
+	printf '<?php\n#[Production]\ndefine( "A", 1 );\n' > "$h/lib/f100x.php"
+	printf '<?php\n#[Production]\ndefine( "B", 1 );\n' > "$h/lib/f300x.php"
+	chmod -R a+rX "$1"
+}
+
+# dirlinks_fixture <app-dir>: a php site with one file and 12,000 links to empty directories below its doc root, and no .user.ini.
+dirlinks_fixture() {
+	local h="$1/htdocs"
+	php_file "$h/index.php" "echo 1;"
+	mkdir -p "$h/l"
+	(cd "$h" && seq 12000 | sed 's#^#d/#' | xargs mkdir -p && seq 12000 | sed 's#^#../d/#' | xargs ln -s -t l)
+	chmod -R a+rX "$1"
+}
+
+# slowlint_fixture <app-dir>: a php site whose only code is a template-named file starting with `<?php`, so large that its own lint outlasts the scan's deadline.
+slowlint_fixture() {
+	mkdir -p "$1/htdocs"
+	{ printf '<?php\n'; awk 'BEGIN { for ( i = 0; i < 3500000; i++ ) print "$a = 1 + 2;" }'; } > "$1/htdocs/big.tpl"
+	chmod -R a+rX "$1"
+}
+
+# wpextra_fixture <dir> <dir|parent>: WordPress in <dir>/srv, which run.sh mounts at /srv/wp, and <dir>/app/htdocs a link to it (dir) or to its public/ (parent, wp-config.php one level up); wp-config.php has an error.
+wpextra_fixture() {
+	local w="$1/srv"
+	[ "$2" = parent ] && w="$1/srv/public"
+	wp_core "$w" 6.8.3
+	php_file "$w/wp-content/plugins/p/p.php" '/* Plugin Name: P */'
+	php_file "$1/srv/wp-config.php" 'each( $a );'
+	mkdir -p "$1/app"
+	ln -s "/srv/wp${w#"$1/srv"}" "$1/app/htdocs"
+	chmod -R a+rX "$1"
+}
+
+# contentold_fixture <app-dir>: a WordPress CI/CD site, htdocs/current -> releases/3, whose wp-content links into the previous release, where a plugin has an error.
+contentold_fixture() {
+	local h="$1/htdocs" r
+	for r in 2 3; do wp_core "$h/releases/$r" 6.8.3 && php_file "$h/releases/$r/index.php" 'echo 1;'; done
+	php_file "$h/releases/2/wp-content/plugins/p/p.php" '/* Plugin Name: P */
+each( $a );'
+	ln -s ../2/wp-content "$h/releases/3/wp-content"
+	ln -s releases/3 "$h/current"
+	chmod -R a+rX "$1"
+}
+
+# relname_fixture <app-dir> <noindex|stub>: a php CI/CD site, htdocs/current -> releases/2, whose code requires releases/shared/config.php (an error); the releases serve index.html (noindex) or index.php, and shared/ holds an index.php stub too (stub).
+relname_fixture() {
+	local r="$1/htdocs/releases" n
+	for n in 1 2; do
+		php_file "$r/$n/api/ping.php" 'require __DIR__ . "/../../shared/config.php";'
+		if [ "$2" = noindex ]; then printf '<p>hi</p>\n' > "$r/$n/index.html"; else php_file "$r/$n/index.php" 'echo 1;'; fi
+	done
+	php_file "$r/shared/config.php" 'each( $a );'
+	[ "$2" = stub ] && php_file "$r/shared/index.php" '// Silence is golden.'
+	ln -s releases/2 "$1/htdocs/current"
+	chmod -R a+rX "$1"
+}
+
+# coreout_fixture <dir>: <dir>/app's wp-admin links to /srv/core, which run.sh mounts from <dir>/core (not an extra root), holding a .user.ini.
+coreout_fixture() {
+	wp_core "$1/app/htdocs" 6.8.3
+	rm -rf "$1/app/htdocs/wp-admin"
+	ln -s /srv/core "$1/app/htdocs/wp-admin"
+	mkdir -p "$1/core/sub"
+	printf 'auto_prepend_file = /srv/core/x.php\n' > "$1/core/sub/.user.ini"
+	chmod -R a+rX "$1"
+}
+
+# sparse_fixture <app-dir> <ini|version>: a php site with a 16 GiB sparse .user.ini, or a WordPress install below it with a 16 GiB sparse version.php.
+sparse_fixture() {
+	php_file "$1/htdocs/index.php" 'echo 1;'
+	if [ "$2" = ini ]; then
+		truncate -s 16G "$1/htdocs/.user.ini"
+	else
+		wp_core "$1/htdocs/blog" 6.8.3
+		truncate -s 16G "$1/htdocs/blog/wp-includes/version.php"
+	fi
+	chmod -R a+rX "$1"
+}
+
+# lintnames_fixture <app-dir>: a php site with files the lint fails: templates and stubs that start with `<?php` but aren't named as code, templates with text before their tag under the names PHP apps include, names PHP reserved after 8.0, a function declared twice, and a broken code file.
+lintnames_fixture() {
+	local h="$1/htdocs" e
+	php_file "$h/vendor/x/stubs/class.stub" 'namespace {{ namespace }};
+class {{ class }} {}'
+	php_file "$h/vendor/phpunit/templates/method.tpl" 'function {methodName}() {}'
+	for e in thtml pht phps php3 php4 php6 php8 view xhtml; do
+		mkdir -p "$h/views" && printf '<html>\n<?php\n#[ old style comment\n$x = 1;\n?>\n' > "$h/views/header.$e"
+	done
+	php_file "$h/ro.php" 'class Readonly {}'
+	php_file "$h/nv.php" 'class Never {}'
+	php_file "$h/nw.php" '$x = new Readonly();'
+	php_file "$h/tw.php" 'function p_tw() {}
+function p_tw() {}'
+	printf '<?php\n#[Production]\ndefine( "A", 1 );\n' > "$h/broken.php"
+	chmod -R a+rX "$1"
+}
+
+# shorttag_fixture <app-dir>: a php site with `<?` blocks, which run only where short_open_tag is on: in a code file, and in a template that starts with one; and an XML file.
+shorttag_fixture() {
+	local h="$1/htdocs"
+	php_file "$h/index.php" 'echo 1;'
+	printf '<html>\n<? $x = each( $a ); ?>\n</html>\n' > "$h/short.php"
+	mkdir -p "$h/views" && printf '<? $y = each( $b ); ?>\n' > "$h/views/short.tpl"
+	printf '<?xml version="1.0"?>\n<schema/>\n' > "$h/views/schema.xsd"
+	# Short tags on, only an XML declaration (`<?xml` and a space) is text: `<?xmlwriter_open_memory();` runs.
+	printf '<?xmlwriter_open_memory(); $z = each( $c ); ?>\n' > "$h/views/xmlcall.tpl"
+	# An XML processing instruction: with short tags off, a file with no code that is checked and gives nothing.
+	printf '<?xml version="1.0"?>\n<?xml-stylesheet href="x.xsl" type="text/xsl"?>\n<schema/>\n' > "$h/views/style.xsd"
+	chmod -R a+rX "$1"
+}
+
+# nativetables_fixture <app-dir>: a php site declaring names PHP added in 8.0 and 8.3 where nothing guards them: classes and an interface at the top, functions in an include guard and in another function's body; and a class Attribute.
+nativetables_fixture() {
+	local h="$1/htdocs"
+	php_file "$h/valueerror.php" 'class ValueError extends Exception {}'
+	php_file "$h/stringable.php" 'interface Stringable {}'
+	php_file "$h/dateerror.php" 'class DateError extends Error {}'
+	php_file "$h/contains.php" 'if ( ! defined( "P_HELPERS" ) ) {
+	function str_contains( $h, $n ) { return false; }
+}'
+	php_file "$h/starts.php" 'function p_boot() {
+	function str_starts_with( $h, $n ) { return false; }
+}'
+	php_file "$h/attribute.php" 'class Attribute { public $name; }'
+	chmod -R a+rX "$1"
+}
+
+# polyfill_fixture <app-dir>: a php site vendoring real symfony/polyfill files (tests/symfony-polyfill, MIT): stubs that declare only below a PHP version, and polyfill-uuid's bootstrap85.php, which only PHP 8.5 loads; and look-alikes PHP would load: a reserved namespace declaring a native name, a stub gated a version too late, that bootstrap85.php required unconditionally or from 8.4.
+polyfill_fixture() {
+	local v="$1/htdocs/vendor" d
+	mkdir -p "$v/symfony" "$v/composer" && cp -R "$HERE/symfony-polyfill/." "$v/symfony/"
+	echo '{"packages":[]}' > "$v/composer/installed.json"
+	php_file "$v/acme/random/Engine.php" 'namespace Random;
+class Engine {}'
+	php_file "$v/acme/pdo/Mysql.php" 'namespace Pdo;
+if ( \PHP_VERSION_ID < 80500 ) {
+	class Mysql {}
+}'
+	for d in always from84; do mkdir -p "$v/acme/$d" && cp "$HERE/symfony-polyfill/polyfill-uuid/bootstrap85.php" "$v/acme/$d/"; done
+	php_file "$v/acme/always/bootstrap.php" "require __DIR__ . '/bootstrap85.php';"
+	php_file "$v/acme/from84/bootstrap.php" "if ( \\PHP_VERSION_ID >= 80400 ) {
+	require __DIR__ . '/bootstrap85.php';
+}"
+	# A string with a quote in it before the gated require, and before an ungated one beside it.
+	for d in quoted quotedgate; do mkdir -p "$v/acme/$d" && cp "$HERE/symfony-polyfill/polyfill-uuid/bootstrap85.php" "$v/acme/$d/"; done
+	php_file "$v/acme/quoted/gate.php" "if ( \\PHP_VERSION_ID >= 80500 ) {
+	require __DIR__ . '/bootstrap85.php';
+}"
+	php_file "$v/acme/quoted/other.php" "\$n = \"it's\";
+require __DIR__ . '/bootstrap85.php';"
+	php_file "$v/acme/quotedgate/gate.php" "\$n = \"it's\";
+if ( \\PHP_VERSION_ID >= 80500 ) {
+	require __DIR__ . '/bootstrap85.php';
+}"
+	# A gate that 8.4.1 passes, a version_compare() gate, and siblings the gate check can't read.
+	for d in gate841 gatevc bigsib unreadsib; do mkdir -p "$v/acme/$d" && cp "$HERE/symfony-polyfill/polyfill-uuid/bootstrap85.php" "$v/acme/$d/"; done
+	php_file "$v/acme/gate841/bootstrap.php" "if ( \\PHP_VERSION_ID >= 80401 ) {
+	require __DIR__ . '/bootstrap85.php';
+}"
+	php_file "$v/acme/gatevc/bootstrap.php" "if ( version_compare( PHP_VERSION, '8.5', '>=' ) ) {
+	require __DIR__ . '/bootstrap85.php';
+}"
+	for d in bigsib unreadsib; do
+		php_file "$v/acme/$d/bootstrap.php" "if ( \\PHP_VERSION_ID >= 80500 ) {
+	require __DIR__ . '/bootstrap85.php';
+}"
+	done
+	{ printf '<?php\n'; head -c 1100000 /dev/zero | tr '\0' ' '; printf "\nrequire __DIR__ . '/bootstrap85.php';\n"; } > "$v/acme/bigsib/load.php"
+	php_file "$v/acme/unreadsib/load.php" "require __DIR__ . '/bootstrap85.php';"
+	# A gated file Composer's autoloader also loads, as its files list names it.
+	mkdir -p "$v/acme/autoloaded" && cp "$HERE/symfony-polyfill/polyfill-uuid/bootstrap85.php" "$v/acme/autoloaded/"
+	php_file "$v/acme/autoloaded/bootstrap.php" "if ( \\PHP_VERSION_ID >= 80500 ) {
+	require __DIR__ . '/bootstrap85.php';
+}"
+	php_file "$v/composer/autoload_files.php" "\$vendorDir = dirname(__DIR__);
+return array(
+    'a1' => \$vendorDir . '/acme/autoloaded/bootstrap.php',
+    'a2' => \$vendorDir . '/acme/autoloaded/bootstrap85.php',
+);"
+	# A gate naming a file that isn't code.
+	php_file "$v/acme/gatetxt/bootstrap.php" "if ( \\PHP_VERSION_ID >= 80500 ) {
+	require __DIR__ . '/notes.txt';
+}"
+	printf '<?php\n$x = 1 |> strlen(...);\n' > "$v/acme/gatetxt/broken.php"
+	chmod -R a+rX "$1"
+	chmod 0 "$v/acme/unreadsib/load.php"
+}
+# autoloadunknown_fixture <app-dir> big|unread: a gated bootstrap85.php that an autoload_files.php naming it may load on every version, but the list is over 1 MiB or unreadable.
+autoloadunknown_fixture() {
+	local v="$1/htdocs/vendor"
+	mkdir -p "$v/composer" "$v/acme/boot" && cp "$HERE/symfony-polyfill/polyfill-uuid/bootstrap85.php" "$v/acme/boot/"
+	echo '{"packages":[]}' > "$v/composer/installed.json"
+	php_file "$v/acme/boot/bootstrap.php" "if ( \\PHP_VERSION_ID >= 80500 ) {
+	require __DIR__ . '/bootstrap85.php';
+}"
+	{ printf '<?php\n'; if [ "$2" = big ]; then head -c 1100000 /dev/zero | tr '\0' ' '; fi
+		printf "\$vendorDir = dirname(__DIR__);\nreturn array( 'b1' => \$vendorDir . '/acme/boot/bootstrap85.php' );\n"
+	} > "$v/composer/autoload_files.php"
+	chmod -R a+rX "$1"
+	if [ "$2" = unread ]; then chmod 0 "$v/composer/autoload_files.php"; fi
+}
+# short_open_tag off in the doc root's .user.ini (on <app>/htdocs/sub/.user.ini too with a second argument).
+shortrootoff_fixture() {
+	local h="$1/htdocs" f
+	mkdir -p "$h/sub" && printf 'short_open_tag = Off\n' > "$h/.user.ini"
+	if [ -n "${2:-}" ]; then printf 'short_open_tag = On\n' > "$h/sub/.user.ini"; fi
+	for f in top.php sub/on.php; do printf '<html>\n<? $x = each( $a ); ?>\n' > "$h/$f"; done
+	chmod -R a+rX "$1"
+}
+# Mis-cased keys in the doc root's .user.ini, which PHP ignores: the default holds and nothing is prepended.
+shortcase_fixture() {
+	local h="$1/htdocs"
+	mkdir -p "$h" && printf 'Short_Open_Tag = Off\nAuto_Prepend_File = /var/www/none.php\n' > "$h/.user.ini"
+	printf '<html>\n<? $x = each( $a ); ?>\n' > "$h/top.php"
+	chmod -R a+rX "$1"
+}
+# shortlink_fixture <app-dir> <dir> <On|Off>: the doc root htdocs/public links to <dir>/public, whose .user.ini sets short_open_tag; the walk may reach either name first.
+shortlink_fixture() {
+	local h="$1/htdocs"
+	mkdir -p "$h/$2/public" && ln -s "$2/public" "$h/public"
+	printf 'short_open_tag = %s\n' "$3" > "$h/$2/public/.user.ini"
+	printf '<html>\n<? $x = each( $a ); ?>\n' > "$h/$2/public/view.php"
+	chmod -R a+rX "$1"
+}
+# WordPress whose plugin p links to /var/www/shared/p, outside htdocs, where a .user.ini turns short tags on.
+shortwplink_fixture() {
+	local h="$1/htdocs"
+	wp_core "$h" 6.8.3
+	mkdir -p "$1/shared/p" "$h/wp-content/plugins" && ln -s ../../../shared/p "$h/wp-content/plugins/p"
+	printf 'short_open_tag = On\n' > "$1/shared/p/.user.ini"
+	php_file "$1/shared/p/p.php" '/* Plugin Name: P */'
+	printf '<html>\n<? $x = each( $a ); ?>\n' > "$1/shared/p/view.php"
+	chmod -R a+rX "$1"
+}
+# shortshared_fixture <app-dir> <dir>: htdocs/public/shared links to htdocs/<dir>, whose .user.ini turns short tags on for scripts requested through the link.
+shortshared_fixture() {
+	local h="$1/htdocs"
+	mkdir -p "$h/public" "$h/$2" && ln -s "../$2" "$h/public/shared"
+	printf 'short_open_tag = On\n' > "$h/$2/.user.ini"
+	printf '<html>\n<? $x = each( $a ); ?>\n' > "$h/$2/view.php"
+	chmod -R a+rX "$1"
+}
+# shortinilink_fixture <app-dir> <On|Off>: the doc root htdocs/public's .user.ini links to htdocs/app/.user.ini, which sets short_open_tag and which the walk reads first.
+shortinilink_fixture() {
+	local h="$1/htdocs"
+	mkdir -p "$h/app" "$h/public" && printf 'short_open_tag = %s\n' "$2" > "$h/app/.user.ini"
+	ln -s ../app/.user.ini "$h/public/.user.ini"
+	printf '<html>\n<? $x = each( $a ); ?>\n' > "$h/public/view.php"
+	chmod -R a+rX "$1"
+}
+# userinc_fixture <app-dir> <include_path> [<dir> [ini|up]]: release 2 is current and release 1 previous; release 2's <dir>/.user.ini (public by default) sets include_path, and only release 1 has lib/x.php. `ini` links public/.user.ini to it, `up` links public/up to release 2.
+userinc_fixture() {
+	local h="$1/htdocs"
+	mkdir -p "$h/releases/1/lib" "$h/releases/1/public" "$h/releases/2/lib" "$h/releases/2/public"
+	ln -s releases/2 "$h/current" && ln -s releases/1 "$h/previous"
+	printf 'include_path = "%s"\n' "$2" > "$h/releases/2/${3:-public}/.user.ini"
+	case ${4:-} in
+		ini) ln -s ../.user.ini "$h/releases/2/public/.user.ini" ;;
+		up) ln -s .. "$h/releases/2/public/up" ;;
+	esac
+	php_file "$h/releases/2/public/index.php" 'require "x.php";'
+	php_file "$h/releases/1/public/index.php" 'echo 1;'
+	php_file "$h/releases/1/lib/x.php" '$a = [ 1 ]; each( $a );'
+	chmod -R a+rX "$1"
+}
+# shortup_fixture <app-dir> <doc-root>: <doc-root>/up links to its parent, whose app/.user.ini turns short tags on for scripts requested through the link.
+shortup_fixture() {
+	local a
+	a=$(dirname "$1/$2")/app
+	mkdir -p "$1/$2" "$a" && ln -s .. "$1/$2/up"
+	printf 'short_open_tag = On\n' > "$a/.user.ini"
+	printf '<html>\n<? $x = each( $a ); ?>\n' > "$a/view.php"
+	chmod -R a+rX "$1"
+}
+# uiniold_fixture <app-dir> <On|prepend> [shared]: release 2 is current and release 1 left out; release 2's public/.user.ini links to release 1's (or to shared/.user.ini), which turns short tags on or prepends release 1's prepend.php.
+uiniold_fixture() {
+	local h="$1/htdocs" ini='short_open_tag = On'
+	mkdir -p "$h/releases/1/public" "$h/releases/2/public" "$h/shared"
+	ln -s releases/2 "$h/current"
+	[ "$2" = prepend ] && ini='auto_prepend_file = /var/www/htdocs/releases/1/prepend.php'
+	if [ -n "${3:-}" ]; then
+		printf '%s\n' "$ini" > "$h/shared/.user.ini" && ln -s ../../../shared/.user.ini "$h/releases/2/public/.user.ini"
+	else
+		printf '%s\n' "$ini" > "$h/releases/1/public/.user.ini" && ln -s ../../1/public/.user.ini "$h/releases/2/public/.user.ini"
+	fi
+	php_file "$h/releases/1/public/index.php" 'echo 1;'
+	php_file "$h/releases/1/prepend.php" '$a = [ 1 ]; each( $a );'
+	php_file "$h/releases/2/public/index.php" 'echo 2;'
+	printf '<html>\n<? $a = [ 1 ]; each( $a ); ?>\n' > "$h/releases/2/public/view.php"
+	chmod -R a+rX "$1"
+}
+# rellink_fixture <app-dir> <rels|up|project>: php_release_fixture with shared/rels -> ../releases, shared/up -> .., or htdocs a link to project/, through which nginx serves.
+rellink_fixture() {
+	php_release_fixture "$1" real
+	case $2 in
+		rels) ln -s ../releases "$1/htdocs/shared/rels" ;;
+		up) ln -s .. "$1/htdocs/shared/up" ;;
+		project) mv "$1/htdocs" "$1/project" && ln -s project "$1/htdocs" ;;
+	esac
+}
+# sub/.user.ini turns short tags on; page.php's `<?` block hides a `<?php` block from PHP when short tags are on, and requests outside sub/ run it with them off.
+shorthide_fixture() {
+	local h="$1/htdocs"
+	mkdir -p "$h/sub" && printf 'short_open_tag = On\n' > "$h/sub/.user.ini"
+	printf '<html>\n<? /* ?>\n<?php $a = [ 1 ]; each( $a ); /* */ ?>\n</html>\n' > "$h/page.php"
+	chmod -R a+rX "$1"
+}
+# gatechain_fixture <app-dir>: package files loaded only from the next minors on through if/elseif chains (PHP 8.4 syntax in x.php, a PHP 8.2 class in b81.php), and loads that don't gate them.
+gatechain_fixture() {
+	local v="$1/htdocs/vendor" d
+	local hooks='class P_H { public int $x { get => 1; } }'
+	mkdir -p "$v/composer" && echo '{"packages":[]}' > "$v/composer/installed.json"
+	for d in own php84 low nonver elseonly dir2 dirdir dotdot deep array arraysub unread unreadsub; do php_file "$v/acme/$d/x.php" "$hooks"; done
+	php_file "$v/acme/own/load.php" "if ( \\PHP_VERSION_ID >= 80400 ) { } elseif ( \\PHP_VERSION_ID >= 80100 ) { require __DIR__ . '/x.php'; }"
+	php_file "$v/acme/php84/stubs/x.php" "if ( \\PHP_VERSION_ID < 80100 ) { } elseif ( \\PHP_VERSION_ID < 80400 ) { require dirname( __DIR__ ) . '/x.php'; }"
+	php_file "$v/acme/low/load.php" "if ( \\PHP_VERSION_ID < 80000 ) { } elseif ( \\PHP_VERSION_ID < 80400 ) { require __DIR__ . '/x.php'; }"
+	php_file "$v/acme/nonver/load.php" "if ( function_exists( 'p_x' ) ) { } elseif ( \\PHP_VERSION_ID < 80400 ) { require __DIR__ . '/x.php'; }"
+	php_file "$v/acme/elseonly/load.php" "if ( \\PHP_VERSION_ID < 80100 ) { } else { require __DIR__ . '/x.php'; }"
+	php_file "$v/acme/dir2/sub/load.php" "if ( \\PHP_VERSION_ID >= 80100 ) { require dirname( __DIR__, 2 ) . '/x.php'; }"
+	php_file "$v/acme/dirdir/sub/load.php" "if ( \\PHP_VERSION_ID >= 80100 ) { require dirname( dirname( __DIR__ ) ) . '/x.php'; }"
+	php_file "$v/acme/dotdot/sub/load.php" "if ( \\PHP_VERSION_ID >= 80100 ) { require __DIR__ . '/../x.php'; }"
+	php_file "$v/acme/deep/a/b/load.php" "if ( \\PHP_VERSION_ID >= 80100 ) { require dirname( dirname( __DIR__ ) ) . '/x.php'; }"
+	for d in array arraysub unread unreadsub; do php_file "$v/acme/$d/load.php" "if ( \\PHP_VERSION_ID >= 80100 ) { require __DIR__ . '/x.php'; }"; done
+	php_file "$v/acme/array/list.php" "\$files = [ 'x.php' ];"
+	php_file "$v/acme/arraysub/sub/list.php" "\$files = [ 'x.php' ];"
+	php_file "$v/acme/unread/other.php" '$a = 1;'
+	php_file "$v/acme/unreadsub/sub/other.php" '$a = 1;'
+	php_file "$v/acme/b81/bootstrap.php" "if ( \\PHP_VERSION_ID >= 80100 ) { return require __DIR__ . '/b81.php'; }"
+	php_file "$v/acme/b81/b81.php" '$r = new \Random\Randomizer();'
+	# A gated file's classes go with its findings: the site's own new Fiber stays reported.
+	php_file "$v/acme/decl/load.php" "if ( \\PHP_VERSION_ID >= 80100 ) { require __DIR__ . '/fiber.php'; }"
+	php_file "$v/acme/decl/fiber.php" 'class Fiber {}
+$r = new \Random\Randomizer();'
+	php_file "$1/htdocs/fiber.php" '$f = new Fiber( function () {} );'
+	# The php84 shape in app code.
+	php_file "$1/htdocs/app/x.php" "$hooks"
+	php_file "$1/htdocs/app/stubs/x.php" "if ( \\PHP_VERSION_ID < 80100 ) { } elseif ( \\PHP_VERSION_ID < 80400 ) { require dirname( __DIR__ ) . '/x.php'; }"
+	chmod -R a+rX "$1"
+	chmod 0 "$v/acme/unread/other.php" "$v/acme/unreadsub/sub/other.php"
+}
+# Syntax only some targets reject, also inside a file whose code runs only below the target.
+targetlint_fixture() {
+	local h="$1/htdocs"
+	php_file "$h/globals.php" 'function p_g() { $GLOBALS = []; }'
+	php_file "$h/statics.php" 'function p_s() { static $a; static $a; }'
+	php_file "$h/readonly.php" 'class Readonly {}'
+	php_file "$h/newro.php" '$x = new Readonly();'
+	php_file "$h/inert.php" 'if ( \PHP_VERSION_ID < 80000 ) {
+	function p_i() { $GLOBALS = []; }
+}'
+	chmod -R a+rX "$1"
+}
+# Code generator templates in Composer packages, and the same names outside a Composer vendor dir.
+pkgtpl_fixture() {
+	local h="$1/htdocs"
+	mkdir -p "$h/vendor/composer" && echo '{"packages":[]}' > "$h/vendor/composer/installed.json"
+	php_file "$h/vendor/laravel/framework/src/Illuminate/Foundation/Console/stubs/model.stub" 'namespace {{ namespace }};
+
+class {{ class }} extends Model {}'
+	php_file "$h/vendor/phpunit/phpunit/src/Framework/MockObject/Generator/templates/proxied_method.tpl" '{modifier} function {reference}{method_name}({arguments_decl}){return_declaration} {}'
+	php_file "$h/lib/stubs/model.stub" 'namespace {{ namespace }};'
+	php_file "$h/vendor/acme/x/views/page.tpl" 'echo 1 |> strlen(...);'
+	# A package that ships its own Composer vendor dir, in a copied vendor dir that isn't Composer's.
+	mkdir -p "$h/lib/vendor/acme/pkg/vendor/composer" && echo '{"packages":[]}' > "$h/lib/vendor/acme/pkg/vendor/composer/installed.json"
+	php_file "$h/lib/vendor/acme/pkg/vendor/local/tool/templates/y.tpl" 'echo 1 |> strlen(...);'
+	php_file "$h/index.php" 'echo 1;'
+	chmod -R a+rX "$1"
+}
+# tplalias_fixture <app-dir>: a package template hard-linked as htdocs/x.php, and a template in a vendor dir nested in the package, which only the outer vendor dir makes Composer's.
+tplalias_fixture() {
+	local h="$1/htdocs"
+	mkdir -p "$h/vendor/composer" && echo '{"packages":[]}' > "$h/vendor/composer/installed.json"
+	php_file "$h/vendor/acme/pkg/templates/x.tpl" 'echo 1;'
+	ln "$h/vendor/acme/pkg/templates/x.tpl" "$h/x.php"
+	php_file "$h/vendor/acme/pkg/vendor/local/tool/templates/y.tpl" 'echo 2;'
+	chmod -R a+rX "$1"
+}
+# symfony/polyfill's old unguarded stubs, its current guarded Attribute, and a site's own Attribute.
+oldstubs_fixture() {
+	local v="$1/htdocs/vendor/symfony"
+	php_file "$v/polyfill-php80/Resources/stubs/ValueError.php" 'class ValueError extends Error {}'
+	php_file "$v/polyfill-php80/Resources/stubs/Attribute.php" '#[Attribute(Attribute::TARGET_CLASS)]
+final class Attribute {}'
+	php_file "$v/polyfill-php81/Resources/stubs/ReturnTypeWillChange.php" '#[Attribute(Attribute::TARGET_METHOD)]
+final class ReturnTypeWillChange {}'
+	php_file "$1/htdocs/vendor/acme/attr/Attribute.php" 'if ( \PHP_VERSION_ID < 80000 ) {
+	final class Attribute {}
+}'
+	php_file "$1/htdocs/app/Attribute.php" 'final class Attribute {}'
+	chmod -R a+rX "$1"
+}
+# Classes PHP added later that the site declares itself where that runs on the target, and ones it doesn't.
+declared_fixture() {
+	local h="$1/htdocs"
+	php_file "$h/vendor/symfony/polyfill-php83/Resources/stubs/DateError.php" 'if ( \PHP_VERSION_ID < 80300 ) {
+	class DateError extends Error {}
+}'
+	php_file "$h/vendor/symfony/polyfill-php83/Resources/stubs/DateRangeError.php" 'if ( \PHP_VERSION_ID < 80300 ) {
+	class DateRangeError extends DateError {}
+}'
+	php_file "$h/vendor/symfony/polyfill-php82/Resources/stubs/Random/RandomError.php" 'namespace Random;
+if ( \PHP_VERSION_ID < 80200 ) {
+	class RandomError extends \Error {}
+}'
+	php_file "$h/vendor/symfony/polyfill-php82/Resources/stubs/Random/BrokenRandomEngineError.php" 'namespace Random;
+if ( \PHP_VERSION_ID < 80200 ) {
+	class BrokenRandomEngineError extends RandomError {}
+}'
+	php_file "$h/vendor/symfony/polyfill-php82/Resources/stubs/Random/CryptoSafeEngine.php" 'namespace Random;
+if ( \PHP_VERSION_ID < 80200 ) {
+	interface CryptoSafeEngine {}
+}'
+	php_file "$h/vendor/symfony/polyfill-php82/Resources/stubs/Random/Engine/Secure.php" 'namespace Random\Engine;
+if ( \PHP_VERSION_ID < 80200 ) {
+	final class Secure implements \Random\CryptoSafeEngine {}
+}'
+	php_file "$h/app/random.php" '$r = new \Random\Randomizer();'
+	php_file "$h/app/use.php" '$e = new DateRangeError();'
+	php_file "$h/app/fiber.php" '$f = new Fiber( function () {} );'
+	php_file "$h/app/late.php" 'if ( \PHP_VERSION_ID >= 80100 ) {
+	class Fiber {}
+}'
+	php_file "$h/app/inner.php" 'function p_d() {
+	class Fiber {}
+}'
+	chmod -R a+rX "$1"
+}
+# Code a file runs before or around the version test the rest of it is wrapped in.
+inertedge_fixture() {
+	local h="$1/htdocs"
+	php_file "$h/left.php" 'if ( each( $a ) && \PHP_VERSION_ID < 80000 ) {
+}'
+	printf '<?php use Foo\\Bar ?>\n<?php each( $a ); if ( \\PHP_VERSION_ID < 80000 ) { }\n' > "$h/closetag.php"
+	php_file "$h/right.php" 'if ( \PHP_VERSION_ID < 80000 && each( $a ) ) {
+}'
+	chmod -R a+rX "$1"
+}
+# short_open_tag set by .user.ini files: the doc root's applies below it and to code beside it, a deeper one below itself.
+shortini_fixture() {
+	local h="$1/htdocs"
+	mkdir -p "$h" && printf 'short_open_tag = On\n' > "$h/.user.ini"
+	printf '<html>\n<? $x = each( $a ); ?>\n' > "$h/on.php"
+	mkdir -p "$h/off" && printf 'short_open_tag = Off\n' > "$h/off/.user.ini"
+	printf '<html>\n<? $x = each( $a ); ?>\n' > "$h/off/quiet.php"
+	mkdir -p "$1/lib" && printf '<html>\n<? $x = each( $a ); ?>\n' > "$1/lib/beside.php"
+	chmod -R a+rX "$1"
+}
+# short_open_tag off by default, on in sub/ and off again below it: PHP-FPM applies the requested script's chain, and sub/'s scripts may include files anywhere.
+shortdeep_fixture() {
+	local h="$1/htdocs" f
+	mkdir -p "$h/sub/off" && printf 'short_open_tag = On\n' > "$h/sub/.user.ini" && printf 'short_open_tag = Off\n' > "$h/sub/off/.user.ini"
+	printf '<?php include __DIR__ . "/off/below.php";\n' > "$h/sub/index.php"
+	printf '<?php include __DIR__ . "/../top.php";\n' > "$h/sub/up.php"
+	for f in top.php sub/on.php sub/off/below.php; do printf '<html>\n<? $x = each( $a ); ?>\n' > "$h/$f"; done
+	chmod -R a+rX "$1"
+}
+# wp-includes/version.php linked to a file outside /var/www and the extra roots.
+wpverout_fixture() {
+	local h="$1/app/htdocs"
+	wp_core "$h" 6.8.3
+	php_file "$1/outside/version.php" "\$wp_version = '6.9.1';"
+	rm -f "$h/wp-includes/version.php" && ln -s /srv/outside/version.php "$h/wp-includes/version.php"
+	chmod -R a+rX "$1"
+}
+# App code (no Composer package) that a sibling loads behind a version gate and public/index.php loads always.
+appgate_fixture() {
+	local h="$1/htdocs"
+	mkdir -p "$h/lib" && cp "$HERE/symfony-polyfill/polyfill-uuid/bootstrap85.php" "$h/lib/"
+	php_file "$h/lib/bootstrap.php" "if ( \\PHP_VERSION_ID >= 80500 ) {
+	require __DIR__ . '/bootstrap85.php';
+}"
+	php_file "$h/public/index.php" "require __DIR__ . '/../lib/bootstrap85.php';"
+	chmod -R a+rX "$1"
+}
+# A file that fails the lint, with many big code files beside it for the bootstrap check to read.
+slowsib_fixture() {
+	local v="$1/htdocs/vendor" i
+	mkdir -p "$v/composer" "$v/acme/slow" && echo '{"packages":[]}' > "$v/composer/installed.json"
+	cp "$HERE/symfony-polyfill/polyfill-uuid/bootstrap85.php" "$v/acme/slow/a.php"
+	{ printf '<?php\n'; awk 'BEGIN { for ( i = 0; i < 110000; i++ ) print "$a = 1;" }'; } > "$v/acme/slow/s01.php"
+	for i in $(seq 2 40); do ln "$v/acme/slow/s01.php" "$v/acme/slow/s$(printf %02d "$i").php"; done
+	chmod -R a+rX "$1"
+}
+# shortiniwp_fixture <app-dir> <flat|release>: WordPress whose .user.ini turns short tags on, in htdocs or a release behind `current`.
+shortiniwp_fixture() {
+	local h="$1/htdocs"
+	if [ "$2" = release ]; then mkdir -p "$h/releases/1" && ln -s releases/1 "$h/current" && h="$h/releases/1"; fi
+	wp_core "$h" 6.8.3
+	printf 'short_open_tag = On\n' > "$h/.user.ini"
+	php_file "$h/wp-content/plugins/p/p.php" '/* Plugin Name: P */'
+	printf '<html>\n<? $x = each( $a ); ?>\n' > "$h/wp-content/plugins/p/view.php"
 	chmod -R a+rX "$1"
 }
