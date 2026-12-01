@@ -17,11 +17,11 @@ RUN set -eux; \
 
 # Each target's own PHP for `php -l`: only it parses, reserves names and declares functions as the target does.
 # Older Alpine bases bring their own libraries; the alpine3.24 ones use the final image's.
-FROM php:8.0.30-cli-alpine3.16 AS php80
-FROM php:8.1.34-cli-alpine3.22 AS php81
-FROM php:8.2.36-cli-alpine3.24 AS php82
-FROM php:8.3.37-cli-alpine3.24 AS php83
-FROM php:8.5.13-cli-alpine3.24 AS php85
+FROM php:8.2.5-cli-alpine3.16 AS php80
+FROM php:8.5.7-cli-alpine3.22 AS php81
+FROM php:8.6.0-cli-alpine3.24 AS php82
+FROM php:8.6.0-cli-alpine3.24 AS php83
+FROM php:8.6.0-cli-alpine3.24 AS php85
 FROM php:8.6.0-cli-alpine3.24 AS php86
 # Their libraries beside them, found through the binary's RPATH.
 FROM php80 AS libs80
@@ -33,7 +33,7 @@ RUN apk add --no-cache patchelf && mkdir -p /out/lib && cp /usr/local/bin/php /o
     && ldd /usr/local/bin/php | awk '$3 ~ /^\// && $1 !~ /musl/ { print $3 }' | xargs cp -L -t /out/lib \
     && patchelf --set-rpath /opt/php/8.1/lib /out/php
 
-FROM php:8.4.28-cli-alpine3.24
+FROM php:8.6.0-cli-alpine3.24
 
 LABEL org.label-schema.schema-version="1.0.0"
 LABEL org.label-schema.vendor="EasyEngine"
