@@ -84,7 +84,8 @@ avif_php='try {
 avif=$(docker run --rm --pull=never --entrypoint php "$image" -r "$avif_php" 2>&1) || errors+=("AVIF encode failed: $avif")
 
 # 6. The entrypoint's New Relic setup, run as www-data on a www-data owned conf.d (as `ee site enable` leaves it):
-# values with sed metacharacters, a restart with the same values, a changed key, an app name already set (kept), a refused value, a missing ini.
+# values with sed metacharacters, a restart with the same values, a changed key, an app name already set (kept), a refused value, a missing ini,
+# a cleared key.
 nr_check='
 ini=/usr/local/etc/php/conf.d/newrelic.ini
 start() { setpriv --reuid=www-data --regid=www-data --init-groups docker-entrypoint.sh "$@"; }
@@ -131,6 +132,16 @@ before="$(stat -c %i "$ini") $(cksum < "$ini")"; nr577 "restart without the #577
 if [ "$ver" = 8.1 ]; then
 	strip577; echo "newrelic.span_events_enabled = true" >> "$ini"; nr577 "span events set by hand" span_events_enabled
 fi
+# Clearing the key puts back the placeholder license of /data/newrelic.ini, once; a license set by hand in the ini stays.
+license() { grep -a "^[[:space:]]*newrelic\.license[[:space:]]*=" "$1"; }
+NEWRELIC_LICENSE_KEY= start true
+[ "$(license "$ini")" = "$(license /data/newrelic.ini)" ] || echo "a cleared key left the license: $(license "$ini")"
+before="$(stat -c %i "$ini") $(cksum < "$ini")"; NEWRELIC_LICENSE_KEY= start true
+[ "$(stat -c %i "$ini") $(cksum < "$ini")" = "$before" ] || echo "a restart with the key cleared changed $ini"
+hand="newrelic.license = \"0123456789abcdef0123456789abcdef0123hand\""
+{ grep -av "^[[:space:]]*newrelic\.license[[:space:]]*=" "$ini"; echo "$hand"; } > /tmp/nr-hand.ini; cat /tmp/nr-hand.ini > "$ini"
+NEWRELIC_LICENSE_KEY= start true
+[ "$(license "$ini")" = "$hand" ] || echo "a cleared key changed a license set by hand: $(license "$ini")"
 fpm=$(start php-fpm -t 2>&1) || echo "php-fpm -t failed: $fpm"
 grep -Ei "warning|unable to load" <<<"$fpm" || true
 '
