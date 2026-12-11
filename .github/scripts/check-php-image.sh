@@ -84,8 +84,7 @@ avif_php='try {
 avif=$(docker run --rm --pull=never --entrypoint php "$image" -r "$avif_php" 2>&1) || errors+=("AVIF encode failed: $avif")
 
 # 6. The entrypoint's New Relic setup, run as www-data on a www-data owned conf.d (as `ee site enable` leaves it):
-# values with sed metacharacters, a restart with the same values, a changed key, an app name already set (kept), a refused value, a missing ini,
-# a cleared key.
+# values with sed metacharacters, a restart with the same values, a changed key, an app name already set (kept), a refused value, a missing ini, a cleared key.
 nr_check='
 ini=/usr/local/etc/php/conf.d/newrelic.ini
 start() { setpriv --reuid=www-data --regid=www-data --init-groups docker-entrypoint.sh "$@"; }
@@ -142,6 +141,23 @@ hand="newrelic.license = \"0123456789abcdef0123456789abcdef0123hand\""
 { grep -av "^[[:space:]]*newrelic\.license[[:space:]]*=" "$ini"; echo "$hand"; } > /tmp/nr-hand.ini; cat /tmp/nr-hand.ini > "$ini"
 NEWRELIC_LICENSE_KEY= start true
 [ "$(license "$ini")" = "$hand" ] || echo "a cleared key changed a license set by hand: $(license "$ini")"
+# An unmarked license (from an earlier image) gets the marker on a start with the key set; an empty app name also resets it.
+{ grep -av "^[[:space:]]*newrelic\.license[[:space:]]*=" "$ini"; echo "newrelic.license = \"$NEWRELIC_LICENSE_KEY\""; } > /tmp/nr-old.ini; cat /tmp/nr-old.ini > "$ini"
+start true
+marked="newrelic.license = \"$NEWRELIC_LICENSE_KEY\" ; from NEWRELIC_LICENSE_KEY"
+[ "$(license "$ini")" = "$marked" ] || echo "a license from an earlier image did not get the marker: $(license "$ini")"
+NEWRELIC_APPNAME= start true
+[ "$(license "$ini")" = "$(license /data/newrelic.ini)" ] || echo "an empty app name left the license: $(license "$ini")"
+# A marked line an editor saved with a trailing CR and blanks still resets.
+{ grep -av "^[[:space:]]*newrelic\.license[[:space:]]*=" "$ini"; printf "%s  \r\n" "$marked"; } > /tmp/nr-crlf.ini; cat /tmp/nr-crlf.ini > "$ini"
+NEWRELIC_LICENSE_KEY= start true
+[ "$(license "$ini")" = "$(license /data/newrelic.ini)" ] || echo "a marked line with a trailing CR was not reset: $(license "$ini" | od -c | head -2)"
+# Without the placeholder in /data/newrelic.ini the license stays and the entrypoint warns.
+start true; mv /data/newrelic.ini /tmp/nr-data.ini
+out=$(NEWRELIC_LICENSE_KEY= start true 2>&1)
+mv /tmp/nr-data.ini /data/newrelic.ini
+[ "$(license "$ini")" = "$marked" ] || echo "a missing /data/newrelic.ini changed the license: $(license "$ini")"
+[ -n "$out" ] || echo "a missing /data/newrelic.ini was not reported"
 fpm=$(start php-fpm -t 2>&1) || echo "php-fpm -t failed: $fpm"
 grep -Ei "warning|unable to load" <<<"$fpm" || true
 '
