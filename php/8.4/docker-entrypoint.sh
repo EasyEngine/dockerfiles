@@ -44,10 +44,17 @@ nr_add_image_defaults() {
 
 # Back to the image's placeholder, which is how a site that never had a key runs.
 nr_clear_license() {
-    local last
+    local last placeholder
     last=$(grep -a "^[[:space:]]*newrelic\.license[[:space:]]*=" "$nr_ini" | tail -n 1)
+    # An editor's trailing CR or blanks still leave the line marked.
+    last=${last%"${last##*[![:space:]]}"}
     [[ "$last" == *"$nr_from_env" ]] || return 0
-    nr_set 'newrelic\.license' "$(grep -a "^[[:space:]]*newrelic\.license[[:space:]]*=" /data/newrelic.ini | tail -n 1)"
+    placeholder=$(grep -a "^[[:space:]]*newrelic\.license[[:space:]]*=" /data/newrelic.ini 2>/dev/null | tail -n 1)
+    if [[ -z "$placeholder" ]]; then
+        warn "/data/newrelic.ini has no newrelic.license line, the license in $nr_ini left as is"
+        return 0
+    fi
+    nr_set 'newrelic\.license' "$placeholder"
 }
 
 if [[ -z "${NEWRELIC_LICENSE_KEY:-}" ]] || [[ -z "${NEWRELIC_APPNAME:-}" ]]; then
