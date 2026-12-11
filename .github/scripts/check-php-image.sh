@@ -133,6 +133,7 @@ if [ "$ver" = 8.1 ]; then
 fi
 # Clearing the key puts back the placeholder license of /data/newrelic.ini, once; a license set by hand in the ini stays.
 license() { grep -a "^[[:space:]]*newrelic\.license[[:space:]]*=" "$1"; }
+[ -n "$(license /data/newrelic.ini)" ] || echo "/data/newrelic.ini has no license line, so the reset checks below would compare empty strings"
 NEWRELIC_LICENSE_KEY= start true
 [ "$(license "$ini")" = "$(license /data/newrelic.ini)" ] || echo "a cleared key left the license: $(license "$ini")"
 before="$(stat -c %i "$ini") $(cksum < "$ini")"; NEWRELIC_LICENSE_KEY= start true
@@ -157,7 +158,7 @@ start true; mv /data/newrelic.ini /tmp/nr-data.ini
 out=$(NEWRELIC_LICENSE_KEY= start true 2>&1)
 mv /tmp/nr-data.ini /data/newrelic.ini
 [ "$(license "$ini")" = "$marked" ] || echo "a missing /data/newrelic.ini changed the license: $(license "$ini")"
-[ -n "$out" ] || echo "a missing /data/newrelic.ini was not reported"
+grep -q "has no newrelic.license line" <<<"$out" || echo "a missing /data/newrelic.ini was not reported: $out"
 fpm=$(start php-fpm -t 2>&1) || echo "php-fpm -t failed: $fpm"
 grep -Ei "warning|unable to load" <<<"$fpm" || true
 '
