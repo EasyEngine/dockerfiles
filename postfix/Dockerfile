@@ -13,7 +13,6 @@ RUN apt-get update \
  && apt-get install -y --no-install-recommends --no-install-suggests \
             openssl \
             m4 \
-            inetutils-syslogd \
             ca-certificates \
             adduser \
  && update-ca-certificates \
@@ -143,6 +142,11 @@ RUN cd /tmp/postfix-* \
  && echo "postmaster: root" > /etc/aliases \
  && newaliases
 
+# Logs go to the container's stdout (maillog_file, set by the entrypoint), not to a syslog socket.
+COPY docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
+RUN chmod +x /usr/local/bin/docker-entrypoint.sh
+
 EXPOSE 25
 
+ENTRYPOINT ["/usr/local/bin/docker-entrypoint.sh"]
 CMD ["postfix", "start-fg"]
