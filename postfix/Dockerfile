@@ -13,6 +13,7 @@ RUN apt-get update \
  && apt-get install -y --no-install-recommends --no-install-suggests \
             openssl \
             m4 \
+            netbase \
             ca-certificates \
             adduser \
  && update-ca-certificates \
@@ -144,7 +145,6 @@ RUN cd /tmp/postfix-* \
 
 # Logs go to the container's stdout (maillog_file, set by the entrypoint), not to a syslog socket.
 COPY docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
-RUN chmod +x /usr/local/bin/docker-entrypoint.sh
 
 EXPOSE 25
 
