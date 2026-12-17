@@ -1,4 +1,4 @@
-apcu
+apcu=5.1.28
 bcmath
 calendar
 Core
@@ -10,18 +10,18 @@ exif
 fileinfo
 filter
 gd
-gmagick
+gmagick=2.0.6RC1
 gmp
 hash
 iconv
-imagick
+imagick=3.8.1
 imap
 intl
 json
 libxml
 mbstring
-mcrypt
-memcached
+mcrypt=1.0.9
+memcached=3.4.0
 mysqli
 mysqlnd
 newrelic
@@ -35,7 +35,7 @@ Phar
 posix
 random
 readline
-redis
+redis=6.3.0
 Reflection
 session
 shmop
@@ -48,7 +48,7 @@ sqlite3
 standard
 sysvsem
 sysvshm
-timezonedb
+timezonedb=2026.6
 tokenizer
 xml
 xmlreader

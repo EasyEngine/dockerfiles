@@ -2,7 +2,7 @@
 # Fail when a built PHP image lacks an expected module, warns on startup,
 # or has a conf.d ini that loads a missing .so (a failed `pecl install` is
 # otherwise swallowed by the Dockerfile's `;`-chained RUN).
-# Usage: check-php-image.sh <image> <expected-modules-file>
+# Usage: check-php-image.sh <image> <expected-modules-file> (a name=version line also pins that version)
 set -uo pipefail
 
 image=${1:?image}
@@ -29,6 +29,7 @@ if ! wanted=$(sed -e 's/[[:space:]]*$//' -e '/^#/d' "$expected"); then
 fi
 missing=()
 while IFS= read -r m; do
+	m=${m%%=*}
 	[ -z "$m" ] && continue
 	grep -Fxq -- "$m" <<<"$modules" || missing+=("$m")
 done <<<"$wanted"
@@ -72,6 +73,12 @@ if ! versions=$(docker run --rm --pull=never --entrypoint php "$image" -r "$vers
 elif bad=$(grep -v '^ok ' <<<"$versions"); then
 	errors+=("extensions without a real version: ${bad//$'\n'/, }")
 fi
+# A module listed as name=version must report exactly that version, the one its Dockerfile pins.
+while IFS='=' read -r m want; do
+	[ -z "$m" ] && continue
+	got=$(sed -n "s/^ok $m='\(.*\)'$/\1/p" <<<"$versions")
+	[ "$got" = "$want" ] || errors+=("$m reports version '${got}', expected $want")
+done <<<"$(grep '=' <<<"$wanted")"
 
 # 5. Imagick must encode AVIF (WordPress's AVIF uploads need libheif's encoder plugin) and read it back.
 avif_php='try {
@@ -143,6 +150,12 @@ elif [ -n "$nr" ]; then
 	errors+=("New Relic entrypoint check: $nr")
 fi
 
+# 7. WP-CLI is the version the Dockerfile pins, and Composer runs.
+wp_pin=$(sed -n 's|.*/wp-cli-\([0-9.]*\)\.phar.*|\1|p' "$(dirname "$expected")/Dockerfile")
+wp=$(run 'wp cli version')
+[ -n "$wp_pin" ] && [ "$wp" = "WP-CLI $wp_pin" ] || errors+=("wp cli version printed '$wp', expected WP-CLI ${wp_pin:-<no pinned wp-cli phar in the Dockerfile>}")
+composer=$(run 'composer --version') || errors+=("composer --version failed: $composer")
+
 if [ ${#errors[@]} -gt 0 ]; then
 	for e in "${errors[@]}"; do
 		# Keep multi-line details inside one annotation.
@@ -151,7 +164,7 @@ if [ ${#errors[@]} -gt 0 ]; then
 	done
 	exit 1
 fi
-echo "$image: all $(grep -cv -e '^#' -e '^[[:space:]]*$' "$expected") expected modules present, clean startup, no dangling extension ini, every extension reports a version, Imagick encodes AVIF, New Relic entrypoint ok (when loaded)."
+echo "$image: all $(grep -cv -e '^#' -e '^[[:space:]]*$' "$expected") expected modules present, clean startup, no dangling extension ini, every extension reports a version (pinned ones the pinned version), WP-CLI and Composer run, Imagick encodes AVIF, New Relic entrypoint ok (when loaded)."
 # Third-party versions (those that differ from PHP's own) for the build log.
 php_version=$(docker run --rm --pull=never --entrypoint php "$image" -r 'echo PHP_VERSION;' 2>/dev/null)
 echo "$image: PHP $php_version; $(sed -n "s/^ok \([^=]*\)='\(.*\)'$/\1 \2/p" <<<"$versions" | grep -v " $php_version\$" | tr '\n' ',' | sed 's/,$//; s/,/, /g')"
