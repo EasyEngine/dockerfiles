@@ -11,6 +11,10 @@ on:
     tags:
       - v*
 
+# Nothing here writes to the repository; Docker Hub uses its own secret.
+permissions:
+  contents: read
+
 jobs:
 
   php: #----------------------------------------------------------------------
