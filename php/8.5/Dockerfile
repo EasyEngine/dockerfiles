@@ -38,7 +38,7 @@ RUN curl -fsSL https://packages.sury.org/php/README.txt | bash && \
 	apt-get install -y libc-client-dev
 
 # Extensions are built with PIE from Packagist/GitHub (not pecl.php.net); docker-php-ext-enable below enables them.
-# CI passes its GITHUB_TOKEN as the optional `github_token` BuildKit secret for PIE's GitHub downloads; it never lands in a layer.
+# CI passes its GITHUB_TOKEN as the optional `github_token` BuildKit secret for PIE's GitHub downloads. Only this RUN mounts it, and it never lands in a layer.
 RUN --mount=type=secret,id=github_token \
 	set -eu; \
 	if [ -s /run/secrets/github_token ]; then \
@@ -59,9 +59,9 @@ RUN --mount=type=secret,id=github_token \
 	pie install --no-interaction --skip-enable-extension pecl/timezonedb:2026.6; \
 	# Record the exact commits PIE installed in the build log
 	php -r 'foreach (glob("/root/.pie/*/pie.lock") as $f) foreach (json_decode(file_get_contents($f), true)["packages"] as $p) echo "PIE installed ", $p["name"], " ", $p["version"], " ", $p["dist"]["reference"] ?? $p["source"]["reference"] ?? "?", "\n";'; \
-	rm -rf /usr/local/bin/pie /root/.pie /root/.composer; \
-	# The token is for PIE's downloads only; keep it from the source builds below.
-	unset COMPOSER_AUTH; \
+	rm -rf /usr/local/bin/pie /root/.pie /root/.composer
+
+RUN set -eux; \
 	# imap isn't on Packagist: build the source of its pecl 1.0.3 release
 	mkdir /tmp/imap; \
 	curl -fsSL -o /tmp/imap.tar.gz https://github.com/php/pecl-mail-imap/archive/refs/tags/1.0.3.tar.gz; \

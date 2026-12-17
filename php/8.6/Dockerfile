@@ -39,7 +39,7 @@ RUN set -ex; \
 #	apt-get install -y libc-client-dev
 
 # The 8.6 base image has no pecl (docker-library/php#1654). Extensions are built with PIE from Packagist/GitHub (not pecl.php.net).
-# CI passes its GITHUB_TOKEN as the optional `github_token` BuildKit secret for PIE's GitHub downloads; it never lands in a layer.
+# CI passes its GITHUB_TOKEN as the optional `github_token` BuildKit secret for PIE's GitHub downloads. Only this RUN mounts it, and it never lands in a layer.
 RUN --mount=type=secret,id=github_token \
 	set -eu; \
 	if [ -s /run/secrets/github_token ]; then \
@@ -59,9 +59,9 @@ RUN --mount=type=secret,id=github_token \
 	pie install --no-interaction --skip-enable-extension apcu/apcu:dev-master#fb2c942552a3f5dab7f4dea4afb5cf0831222c57; \
 	# Record the exact commits PIE installed in the build log
 	php -r 'foreach (glob("/root/.pie/*/pie.lock") as $f) foreach (json_decode(file_get_contents($f), true)["packages"] as $p) echo "PIE installed ", $p["name"], " ", $p["version"], " ", $p["dist"]["reference"] ?? $p["source"]["reference"] ?? "?", "\n";'; \
-	rm -rf /usr/local/bin/pie /root/.pie /root/.composer; \
-	# The token is for PIE's downloads only; keep it from the source builds below.
-	unset COMPOSER_AUTH; \
+	rm -rf /usr/local/bin/pie /root/.pie /root/.composer
+
+RUN set -eux; \
 	# imagick 3.8.1 lacks the 8.6 fix (Imagick/imagick#795), and PIE would report a commit's version as dev-master.
 	# Set the version from package.xml as pecl's packaging does; a git source reports @PACKAGE_VERSION@, which WordPress rejects (it then falls back to GD).
 	docker-php-source extract; \
