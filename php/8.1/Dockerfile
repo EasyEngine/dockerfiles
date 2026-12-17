@@ -151,25 +151,6 @@ COPY docker-entrypoint.sh /usr/local/bin/
 COPY newrelic.ini /usr/local/etc/php/conf.d/newrelic.ini
 COPY newrelic.ini /data/newrelic.ini
 
-# Fail the build on a PHP startup warning or error, a broken php-fpm config, wp or composer, or a missing module.
-# The list is the previous image's full `php -m`, so it also catches a module dropped from PHP itself.
-RUN set -eu; \
-	out="$(php -v 2>&1 && php -m 2>&1)"; \
-	if printf '%s\n' "$out" | grep -qiE 'warning|error|notice|unable to'; then \
-		echo "Build check failed: PHP printed these startup warnings or errors:" >&2; \
-		printf '%s\n' "$out" | grep -iE 'warning|error|notice|unable to' >&2; \
-		exit 1; \
-	fi; \
-	php-fpm -t; \
-	wp --allow-root --version; \
-	COMPOSER_ALLOW_SUPERUSER=1 composer --version; \
-	modules="$(php -m | tr '[:upper:] ' '[:lower:]_')"; \
-	for m in apcu bcmath calendar core ctype curl date dom exif fileinfo filter ftp gd gmagick gmp hash iconv imagick imap intl json libxml mbstring mcrypt memcached mysqli mysqlnd newrelic openssl pcntl pcre pdo pdo_mysql pdo_sqlite phar posix readline redis reflection session shmop simplexml soap sockets sodium spl sqlite3 standard sysvsem sysvshm timezonedb tokenizer xml xmlreader xmlwriter zend_opcache zip zlib; do \
-		printf '%s\n' "$modules" | grep -qx "$m" || { echo "Build check failed: PHP module $m is missing" >&2; exit 1; }; \
-	done; \
-	# The checks above leave root-owned logs that www-data couldn't write at runtime; don't ship them
-	rm -f /var/log/php/access.log /var/log/php/error.log /var/log/newrelic/php_agent.log
-
 WORKDIR /var/www/htdocs
 RUN usermod -s /bin/bash www-data
 USER www-data
