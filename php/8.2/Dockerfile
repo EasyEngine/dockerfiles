@@ -60,6 +60,8 @@ RUN --mount=type=secret,id=github_token \
 	# Record the exact commits PIE installed in the build log
 	php -r 'foreach (glob("/root/.pie/*/pie.lock") as $f) foreach (json_decode(file_get_contents($f), true)["packages"] as $p) echo "PIE installed ", $p["name"], " ", $p["version"], " ", $p["dist"]["reference"] ?? $p["source"]["reference"] ?? "?", "\n";'; \
 	rm -rf /usr/local/bin/pie /root/.pie /root/.composer; \
+	# The token is for PIE's downloads only; keep it from the source builds below.
+	unset COMPOSER_AUTH; \
 	# gmagick isn't on Packagist: build the source of its pecl 2.0.6RC1 release
 	mkdir /tmp/gmagick; \
 	curl -fsSL -o /tmp/gmagick.tar.gz https://github.com/vitoc/gmagick/archive/55423eec7715e89ad63334b35debf582b9566756.tar.gz; \

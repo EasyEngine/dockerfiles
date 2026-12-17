@@ -60,6 +60,8 @@ RUN --mount=type=secret,id=github_token \
 	# Record the exact commits PIE installed in the build log
 	php -r 'foreach (glob("/root/.pie/*/pie.lock") as $f) foreach (json_decode(file_get_contents($f), true)["packages"] as $p) echo "PIE installed ", $p["name"], " ", $p["version"], " ", $p["dist"]["reference"] ?? $p["source"]["reference"] ?? "?", "\n";'; \
 	rm -rf /usr/local/bin/pie /root/.pie /root/.composer; \
+	# The token is for PIE's downloads only; keep it from the source builds below.
+	unset COMPOSER_AUTH; \
 	# imap isn't on Packagist: build the source of its pecl 1.0.3 release
 	mkdir /tmp/imap; \
 	curl -fsSL -o /tmp/imap.tar.gz https://github.com/php/pecl-mail-imap/archive/refs/tags/1.0.3.tar.gz; \
