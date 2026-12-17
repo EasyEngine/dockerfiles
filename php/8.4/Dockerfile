@@ -51,6 +51,8 @@ RUN --mount=type=secret,id=github_token \
 	chmod +x /usr/local/bin/pie; \
 	# Pin PIE's and Composer's dirs so the provenance scan and cleanup below always match.
 	export PIE_WORKING_DIRECTORY=/root/.pie COMPOSER_HOME=/root/.composer; \
+	# Build with the base image's hardening flags and strip the result, as docker-php-ext-install does.
+	export CFLAGS="$PHP_CFLAGS" CPPFLAGS="$PHP_CPPFLAGS" LDFLAGS="$PHP_LDFLAGS"; \
 	pie install --no-interaction --skip-enable-extension imagick/imagick:3.8.1; \
 	pie install --no-interaction --skip-enable-extension php-memcached/php-memcached:3.4.0; \
 	pie install --no-interaction --skip-enable-extension phpredis/phpredis:6.3.0; \
@@ -59,21 +61,23 @@ RUN --mount=type=secret,id=github_token \
 	pie install --no-interaction --skip-enable-extension pecl/timezonedb:2026.6; \
 	# Record the exact commits PIE installed in the build log
 	php -r 'foreach (glob("/root/.pie/*/pie.lock") as $f) foreach (json_decode(file_get_contents($f), true)["packages"] as $p) echo "PIE installed ", $p["name"], " ", $p["version"], " ", $p["dist"]["reference"] ?? $p["source"]["reference"] ?? "?", "\n";'; \
+	( cd "$(php-config --extension-dir)" && strip --strip-all imagick.so memcached.so redis.so apcu.so mcrypt.so timezonedb.so ); \
 	rm -rf /usr/local/bin/pie /root/.pie /root/.composer
 
 RUN set -eux; \
+	export CFLAGS="$PHP_CFLAGS" CPPFLAGS="$PHP_CPPFLAGS" LDFLAGS="$PHP_LDFLAGS"; \
 	# imap and gmagick aren't on Packagist: build the sources of their pecl releases (imap 1.0.3, gmagick 2.0.6RC1)
 	mkdir /tmp/imap; \
 	curl -fsSL -o /tmp/imap.tar.gz https://github.com/php/pecl-mail-imap/archive/refs/tags/1.0.3.tar.gz; \
 	echo "529383529b799f7cdefc7fadde028f9ac420bab7b4cb40bbc915ff11fceac18c  /tmp/imap.tar.gz" | sha256sum -c -; \
 	tar -xzf /tmp/imap.tar.gz -C /tmp/imap --strip-components=1; \
-	( cd /tmp/imap && phpize && ./configure --with-imap --with-kerberos --with-imap-ssl && make -j"$(nproc)" && make install ); \
+	( cd /tmp/imap && phpize && ./configure --with-imap --with-kerberos --with-imap-ssl && make -j"$(nproc)" && strip --strip-all modules/*.so && make install ); \
 	rm -rf /tmp/imap /tmp/imap.tar.gz; \
 	mkdir /tmp/gmagick; \
 	curl -fsSL -o /tmp/gmagick.tar.gz https://github.com/vitoc/gmagick/archive/55423eec7715e89ad63334b35debf582b9566756.tar.gz; \
 	echo "01fd8f0b0c7e92cd73b9165fa3ea4b247beb35bad8f6dda85d65e960607e97b5  /tmp/gmagick.tar.gz" | sha256sum -c -; \
 	tar -xzf /tmp/gmagick.tar.gz -C /tmp/gmagick --strip-components=1; \
-	( cd /tmp/gmagick && phpize && ./configure && make -j"$(nproc)" && make install ); \
+	( cd /tmp/gmagick && phpize && ./configure && make -j"$(nproc)" && strip --strip-all modules/*.so && make install ); \
 	rm -rf /tmp/gmagick /tmp/gmagick.tar.gz; \
 	docker-php-ext-configure gd --with-freetype --with-jpeg --with-webp; \
 	docker-php-ext-configure zip; \

@@ -52,6 +52,8 @@ RUN --mount=type=secret,id=github_token \
 	chmod +x /usr/local/bin/pie; \
 	# Pin PIE's and Composer's dirs so the provenance scan and cleanup below always match.
 	export PIE_WORKING_DIRECTORY=/root/.pie COMPOSER_HOME=/root/.composer; \
+	# Build with the base image's hardening flags and strip the result, as docker-php-ext-install does.
+	export CFLAGS="$PHP_CFLAGS" CPPFLAGS="$PHP_CPPFLAGS" LDFLAGS="$PHP_LDFLAGS"; \
 	pie install --no-interaction --skip-enable-extension pecl/timezonedb:2026.6; \
 	# The latest releases of memcached, redis and apcu don't build on 8.6 yet; their upstream fixes are pinned instead.
 	pie install --no-interaction --skip-enable-extension php-memcached/php-memcached:dev-master#0b52d3657140750fa0eddd20cdbfc6edc8fbdadd; \
@@ -59,6 +61,7 @@ RUN --mount=type=secret,id=github_token \
 	pie install --no-interaction --skip-enable-extension apcu/apcu:dev-master#fb2c942552a3f5dab7f4dea4afb5cf0831222c57; \
 	# Record the exact commits PIE installed in the build log
 	php -r 'foreach (glob("/root/.pie/*/pie.lock") as $f) foreach (json_decode(file_get_contents($f), true)["packages"] as $p) echo "PIE installed ", $p["name"], " ", $p["version"], " ", $p["dist"]["reference"] ?? $p["source"]["reference"] ?? "?", "\n";'; \
+	( cd "$(php-config --extension-dir)" && strip --strip-all timezonedb.so memcached.so redis.so apcu.so ); \
 	rm -rf /usr/local/bin/pie /root/.pie /root/.composer
 
 RUN set -eux; \
