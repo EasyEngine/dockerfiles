@@ -48,8 +48,8 @@ RUN --mount=type=secret,id=github_token \
 		export COMPOSER_AUTH; \
 	fi; \
 	set -x; \
-	curl -fsSL -o /usr/local/bin/pie https://github.com/php/pie/releases/download/1.5.2/pie.phar; \
-	echo "fe70c59738cf56ec00a818cf9cb9593da171aac86f5f1f859995b8839dfd2cc7  /usr/local/bin/pie" | sha256sum -c -; \
+	curl -fsSL -o /usr/local/bin/pie https://github.com/php/pie/releases/download/1.6.4/pie.phar; \
+	echo "16e87b4e3870dc3045690afaf0b6833dab4af23b418cebd121aedb96ffe1946d  /usr/local/bin/pie" | sha256sum -c -; \
 	chmod +x /usr/local/bin/pie; \
 	# Pin PIE's and Composer's dirs so the provenance scan and cleanup below always match.
 	export PIE_WORKING_DIRECTORY=/root/.pie COMPOSER_HOME=/root/.composer; \
