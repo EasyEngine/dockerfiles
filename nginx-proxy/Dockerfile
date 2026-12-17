@@ -8,9 +8,9 @@ COPY nginx.conf /etc/nginx/nginx.conf
 COPY version.conf /version.conf
 COPY default.html /etc/nginx/html/default.html
 
-# nginx-proxy 1.11.6 ships nginx 1.31.3; take the nginx.org 1.31.9 packages with the 1.31.7 and 2026-11-18
+# nginx-proxy 1.11.6 ships nginx 1.31.3; take the nginx.org 1.31.11 packages with the 1.31.7 to 1.31.11
 # security fixes (same set as the official nginx image) until an upstream release does. Drop this block then.
-ENV NGINX_VERSION=1.31.9 \
+ENV NGINX_VERSION=1.31.11 \
     NJS_VERSION=1.0.2 \
     ACME_VERSION=0.4.2
 
