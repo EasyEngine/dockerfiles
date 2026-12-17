@@ -59,8 +59,8 @@ RUN --mount=type=secret,id=github_token \
 	pie install --no-interaction --skip-enable-extension php-memcached/php-memcached:dev-master#0b52d3657140750fa0eddd20cdbfc6edc8fbdadd; \
 	pie install --no-interaction --skip-enable-extension phpredis/phpredis:dev-develop#5b60b125aba347159b0c9c319296fbb3c5ed9214; \
 	pie install --no-interaction --skip-enable-extension apcu/apcu:dev-master#fb2c942552a3f5dab7f4dea4afb5cf0831222c57; \
-	# Record the exact commits PIE installed in the build log
-	php -r 'foreach (glob("/root/.pie/*/pie.lock") as $f) foreach (json_decode(file_get_contents($f), true)["packages"] as $p) echo "PIE installed ", $p["name"], " ", $p["version"], " ", $p["dist"]["reference"] ?? $p["source"]["reference"] ?? "?", "\n";'; \
+	# Record the exact commits PIE installed in the build log; fail if there are none.
+	php -r '$n = 0; foreach (glob("/root/.pie/*/pie.lock") as $f) foreach (json_decode(file_get_contents($f), true)["packages"] as $p) { echo "PIE installed ", $p["name"], " ", $p["version"], " ", $p["dist"]["reference"] ?? $p["source"]["reference"] ?? "?", "\n"; $n++; } exit($n ? 0 : 1);'; \
 	( cd "$(php-config --extension-dir)" && strip --strip-all timezonedb.so memcached.so redis.so apcu.so ); \
 	rm -rf /usr/local/bin/pie /root/.pie /root/.composer
 

@@ -61,8 +61,8 @@ RUN --mount=type=secret,id=github_token \
 	pie install --no-interaction --skip-enable-extension apcu/apcu:5.1.28; \
 	pie install --no-interaction --skip-enable-extension pecl/mcrypt:1.0.9; \
 	pie install --no-interaction --skip-enable-extension pecl/timezonedb:2026.6; \
-	# Record the exact commits PIE installed in the build log
-	php -r 'foreach (glob("/root/.pie/*/pie.lock") as $f) foreach (json_decode(file_get_contents($f), true)["packages"] as $p) echo "PIE installed ", $p["name"], " ", $p["version"], " ", $p["dist"]["reference"] ?? $p["source"]["reference"] ?? "?", "\n";'; \
+	# Record the exact commits PIE installed in the build log; fail if there are none.
+	php -r '$n = 0; foreach (glob("/root/.pie/*/pie.lock") as $f) foreach (json_decode(file_get_contents($f), true)["packages"] as $p) { echo "PIE installed ", $p["name"], " ", $p["version"], " ", $p["dist"]["reference"] ?? $p["source"]["reference"] ?? "?", "\n"; $n++; } exit($n ? 0 : 1);'; \
 	( cd "$(php-config --extension-dir)" && strip --strip-all imagick.so memcached.so redis.so apcu.so mcrypt.so timezonedb.so ); \
 	rm -rf /usr/local/bin/pie /root/.pie /root/.composer
 
