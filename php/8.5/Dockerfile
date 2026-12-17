@@ -1,4 +1,4 @@
-FROM php:8.5.12-fpm
+FROM php:8.5.14-fpm
 
 LABEL maintainer="Riddhesh Sanghvi <riddhesh237@gmail.com>"
 LABEL org.label-schema.schema-version="1.0.0"
@@ -16,6 +16,8 @@ RUN set -ex; \
 		libjpeg62-turbo-dev \
 		libkrb5-dev \
 		libmagickwand-dev \
+		# ImageMagick's AVIF encoder; a libheif1 Recommends, so --no-install-recommends leaves it out.
+		libheif-plugin-aomenc \
 		libgraphicsmagick1-dev \
 		libmcrypt-dev \
 		libicu-dev \
@@ -54,8 +56,7 @@ RUN --mount=type=secret,id=github_token \
 	pie install --no-interaction --skip-enable-extension phpredis/phpredis:6.3.0; \
 	pie install --no-interaction --skip-enable-extension apcu/apcu:5.1.28; \
 	pie install --no-interaction --skip-enable-extension pecl/mcrypt:1.0.9; \
-	# timezonedb stays unpinned: it only exists to ship newer tz data than PHP bundles, so it takes the latest release
-	pie install --no-interaction --skip-enable-extension pecl/timezonedb; \
+	pie install --no-interaction --skip-enable-extension pecl/timezonedb:2026.6; \
 	# Record the exact commits PIE installed in the build log
 	php -r 'foreach (glob("/root/.pie/*/pie.lock") as $f) foreach (json_decode(file_get_contents($f), true)["packages"] as $p) echo "PIE installed ", $p["name"], " ", $p["version"], " ", $p["dist"]["reference"] ?? $p["source"]["reference"] ?? "?", "\n";'; \
 	rm -rf /usr/local/bin/pie /root/.pie /root/.composer; \
@@ -125,14 +126,14 @@ ln -s /usr/local/etc/misc/msmtprc /etc/msmtprc && \
 chown www-data:www-data /usr/local/etc/misc/msmtprc && \
 chown www-data:www-data /etc/msmtprc
 
-#RUN latest_build=$(curl -s https://download.newrelic.com/php_agent/release/ | grep 'linux\.tar\.gz"' | head -n 1 | sed 's/.*"\(.*\)".*/\1/') && \
-#curl -L "https://download.newrelic.com$latest_build" | tar -C /tmp -zx && \
-#export NR_INSTALL_USE_CP_NOT_LN=1 && \
-#export NR_INSTALL_SILENT=1 && \
-#/tmp/newrelic-php5-*/newrelic-install install && \
-#rm -rf /tmp/newrelic-php5-* /tmp/nrinstall*
-#
-#ENV NR_PORT=/run/newrelic/newrelic.sock
+RUN latest_build=$(curl -s https://download.newrelic.com/php_agent/release/ | grep 'linux\.tar\.gz"' | head -n 1 | sed 's/.*"\(.*\)".*/\1/') && \
+curl -L "https://download.newrelic.com$latest_build" | tar -C /tmp -zx && \
+export NR_INSTALL_USE_CP_NOT_LN=1 && \
+export NR_INSTALL_SILENT=1 && \
+/tmp/newrelic-php5-*/newrelic-install install && \
+rm -rf /tmp/newrelic-php5-* /tmp/nrinstall*
+
+ENV NR_PORT=/run/newrelic/newrelic.sock
 
 # Setup logs
 RUN mkdir -p /var/log/php; \
@@ -145,8 +146,8 @@ COPY expose_off.ini /usr/local/etc/php/conf.d/expose_off.ini
 COPY bashrc /root/.bashrc
 COPY bashrc /var/www/.bashrc
 COPY docker-entrypoint.sh /usr/local/bin/
-#COPY newrelic.ini /usr/local/etc/php/conf.d/newrelic.ini
-#COPY newrelic.ini /data/newrelic.ini
+COPY newrelic.ini /usr/local/etc/php/conf.d/newrelic.ini
+COPY newrelic.ini /data/newrelic.ini
 
 # Fail the build on a PHP startup warning or error, a broken php-fpm config, wp or composer, or a missing module.
 # The list is the previous image's full `php -m`, so it also catches a module dropped from PHP itself.
