@@ -1,4 +1,4 @@
-apcu
+apcu=5.1.29-dev
 bcmath
 calendar
 Core
@@ -13,13 +13,13 @@ gd
 gmp
 hash
 iconv
-imagick
+imagick=3.8.1
 intl
 json
 lexbor
 libxml
 mbstring
-memcached
+memcached=3.4.1dev
 mysqli
 mysqlnd
 openssl
@@ -32,7 +32,7 @@ Phar
 posix
 random
 readline
-redis
+redis=6.3.0RC1
 Reflection
 session
 shmop
@@ -45,7 +45,7 @@ sqlite3
 standard
 sysvsem
 sysvshm
-timezonedb
+timezonedb=2026.6
 tokenizer
 uri
 xml

@@ -1,4 +1,12 @@
-FROM php:8.6.1-fpm
+# The 8.6 base image has no pecl (docker-library/php#1654). Extensions are built with PIE from Packagist/GitHub (not pecl.php.net); docker-php-ext-enable below enables them.
+# The latest releases of memcached, redis and apcu don't build on 8.6 yet; their upstream fixes are pinned instead.
+ARG PIE_PACKAGES="\
+	pecl/timezonedb:2026.6 \
+	php-memcached/php-memcached:dev-master#0b52d3657140750fa0eddd20cdbfc6edc8fbdadd \
+	phpredis/phpredis:dev-develop#5b60b125aba347159b0c9c319296fbb3c5ed9214 \
+	apcu/apcu:dev-master#fb2c942552a3f5dab7f4dea4afb5cf0831222c57"
+
+FROM php:8.6.1-fpm AS base
 
 LABEL maintainer="Riddhesh Sanghvi <riddhesh237@gmail.com>"
 LABEL org.label-schema.schema-version="1.0.0"
@@ -38,31 +46,49 @@ RUN set -ex; \
 #	apt-get update && \
 #	apt-get install -y libc-client-dev
 
-# The 8.6 base image has no pecl (docker-library/php#1654), so extensions are built from source tarballs.
-# The latest PECL releases of memcached, redis, apcu and imagick don't build on 8.6 yet; their upstream fixes are pinned instead.
+# Only this stage sees CI's GITHUB_TOKEN (the optional `github_token` BuildKit secret), and it only downloads: no extension code runs here.
+FROM base AS extension-sources
+ARG PIE_PACKAGES
+RUN --mount=type=secret,id=github_token \
+	set -eu; \
+	if [ -s /run/secrets/github_token ]; then \
+		COMPOSER_AUTH="{\"github-oauth\":{\"github.com\":\"$(cat /run/secrets/github_token)\"}}"; \
+		export COMPOSER_AUTH; \
+	fi; \
+	set -x; \
+	mkdir /pie; \
+	curl -fsSL -o /pie/pie.phar https://github.com/php/pie/releases/download/1.6.4/pie.phar; \
+	echo "16e87b4e3870dc3045690afaf0b6833dab4af23b418cebd121aedb96ffe1946d  /pie/pie.phar" | sha256sum -c -; \
+	chmod +x /pie/pie.phar; \
+	export PIE_WORKING_DIRECTORY=/pie/work COMPOSER_HOME=/pie/composer; \
+	for p in $PIE_PACKAGES; do /pie/pie.phar download --no-interaction "$p"; done
+
+FROM base
+ARG PIE_PACKAGES
+# Builds from the downloaded sources with no token and no network; the bind mount keeps PIE and the sources out of the image.
+RUN --mount=type=bind,from=extension-sources,source=/pie,target=/pie,rw --network=none \
+	set -eux; \
+	export PIE_WORKING_DIRECTORY=/pie/work COMPOSER_HOME=/pie/composer; \
+	# Build with the base image's hardening flags and strip the result, as docker-php-ext-install does.
+	export CFLAGS="$PHP_CFLAGS" CPPFLAGS="$PHP_CPPFLAGS" LDFLAGS="$PHP_LDFLAGS"; \
+	for p in $PIE_PACKAGES; do /pie/pie.phar install --no-interaction --skip-enable-extension "$p"; done; \
+	# Record the exact commits PIE installed in the build log; fail if there are none.
+	php -r '$n = 0; foreach (glob("/pie/work/*/pie.lock") as $f) foreach (json_decode(file_get_contents($f), true)["packages"] as $p) { echo "PIE installed ", $p["name"], " ", $p["version"], " ", $p["dist"]["reference"] ?? $p["source"]["reference"] ?? "?", "\n"; $n++; } exit($n ? 0 : 1);'; \
+	( cd "$(php-config --extension-dir)" && strip --strip-all timezonedb.so memcached.so redis.so apcu.so )
+
 RUN set -eux; \
+	# imagick 3.8.1 lacks the 8.6 fix (Imagick/imagick#795), and PIE would report a commit's version as dev-master.
+	# Set the version from package.xml as pecl's packaging does; a git source reports @PACKAGE_VERSION@, which WordPress rejects (it then falls back to GD).
 	docker-php-source extract; \
-	fetch_ext() { mkdir -p "/usr/src/php/ext/$1"; curl -fsSL "$2" | tar -xz -C "/usr/src/php/ext/$1" --strip-components=1; }; \
-	fetch_ext memcached https://github.com/php-memcached-dev/php-memcached/archive/0b52d3657140750fa0eddd20cdbfc6edc8fbdadd.tar.gz; \
-	fetch_ext redis https://github.com/phpredis/phpredis/archive/5b60b125aba347159b0c9c319296fbb3c5ed9214.tar.gz; \
-	fetch_ext apcu https://github.com/krakjoe/apcu/archive/fb2c942552a3f5dab7f4dea4afb5cf0831222c57.tar.gz; \
-	fetch_ext timezonedb https://pecl.php.net/get/timezonedb; \
-	docker-php-ext-install memcached; \
-	docker-php-ext-install redis; \
-	docker-php-ext-install apcu; \
-	docker-php-ext-install timezonedb; \
-	# imagick 3.8.1 lacks the 8.6 fix (Imagick/imagick#795). Set the version from package.xml as pecl's packaging does;
-	# a git source reports @PACKAGE_VERSION@, which WordPress rejects (it then falls back to GD).
-	fetch_ext imagick https://github.com/Imagick/imagick/archive/55ed2e9fda264395636a2e27e51f31673f5566ab.tar.gz; \
+	mkdir /usr/src/php/ext/imagick; \
+	curl -fsSL -o /tmp/imagick.tar.gz https://github.com/Imagick/imagick/archive/55ed2e9fda264395636a2e27e51f31673f5566ab.tar.gz; \
+	echo "81a24f34334cb620ea16ed563afdc3b61b60ab321f2d817dd0412a8f20ddedf6  /tmp/imagick.tar.gz" | sha256sum -c -; \
+	tar -xzf /tmp/imagick.tar.gz -C /usr/src/php/ext/imagick --strip-components=1; \
+	rm /tmp/imagick.tar.gz; \
 	imagick_version=$(sed -n '/<version>/,/<\/version>/s/.*<release>\(.*\)<\/release>.*/\1/p' /usr/src/php/ext/imagick/package.xml); \
 	sed -i "s/@PACKAGE_VERSION@/${imagick_version:?}/" /usr/src/php/ext/imagick/php_imagick.h; \
 	docker-php-ext-install imagick; \
 	# mcrypt and imap don't build on 8.6 yet, even from their upstream heads.
-	# fetch_ext mcrypt https://pecl.php.net/get/mcrypt; \
-	# docker-php-ext-install mcrypt; \
-	# fetch_ext imap https://pecl.php.net/get/imap; \
-	# docker-php-ext-configure imap --with-kerberos --with-imap-ssl; \
-	# docker-php-ext-install imap; \
 	docker-php-ext-configure gd --with-freetype --with-jpeg --with-webp; \
 	docker-php-ext-configure zip; \
 	docker-php-ext-install gd; \
@@ -82,6 +108,7 @@ RUN set -eux; \
 	docker-php-ext-install bcmath; \
 	# No longer built into the base image as of 8.6.
 	docker-php-ext-install mbstring; \
+	docker-php-ext-enable memcached redis apcu timezonedb; \
 	docker-php-source delete; \
 	apt-get purge -y --auto-remove -o APT::AutoRemove::RecommendsImportant=false; \
 	rm -rf /var/lib/apt/lists/*;
@@ -102,9 +129,9 @@ RUN curl -sSL "https://getcomposer.org/installer" | php \
 		&& mv composer.phar /usr/local/bin/composer
 
 # Install wp-cli
-RUN curl -O "https://raw.githubusercontent.com/wp-cli/builds/gh-pages/phar/wp-cli.phar" \
-		&& chmod +x wp-cli.phar \
-		&& mv wp-cli.phar /usr/local/bin/wp
+RUN curl -fsSLo /usr/local/bin/wp https://github.com/wp-cli/wp-cli/releases/download/v3.0.1/wp-cli-3.0.1.phar \
+		&& echo "1483f4d6e463633adf961044b8dee3d231e74a5b44351cc37705ae42d48314262bd8f026218347211fab8b515d270f678d9665b97359de90c050403c70b6b66d  /usr/local/bin/wp" | sha512sum -c - \
+		&& chmod +x /usr/local/bin/wp
 
 # Setup a config file
 RUN mkdir -p /etc/wp-cli
