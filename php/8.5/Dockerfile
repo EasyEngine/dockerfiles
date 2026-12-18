@@ -1,4 +1,13 @@
-FROM php:8.5.14-fpm
+# Extensions are built with PIE from Packagist/GitHub (not pecl.php.net); docker-php-ext-enable below enables them.
+ARG PIE_PACKAGES="\
+	imagick/imagick:3.8.1 \
+	php-memcached/php-memcached:3.4.0 \
+	phpredis/phpredis:6.3.0 \
+	apcu/apcu:5.1.28 \
+	pecl/mcrypt:1.0.9 \
+	pecl/timezonedb:2026.6"
+
+FROM php:8.5.14-fpm AS base
 
 LABEL maintainer="Riddhesh Sanghvi <riddhesh237@gmail.com>"
 LABEL org.label-schema.schema-version="1.0.0"
@@ -37,8 +46,9 @@ RUN curl -fsSL https://packages.sury.org/php/README.txt | bash && \
 	apt-get update && \
 	apt-get install -y libc-client-dev
 
-# Extensions are built with PIE from Packagist/GitHub (not pecl.php.net); docker-php-ext-enable below enables them.
-# CI passes its GITHUB_TOKEN as the optional `github_token` BuildKit secret for PIE's GitHub downloads. Only this RUN mounts it, and it never lands in a layer.
+# Only this stage sees CI's GITHUB_TOKEN (the optional `github_token` BuildKit secret), and it only downloads: no extension code runs here.
+FROM base AS extension-sources
+ARG PIE_PACKAGES
 RUN --mount=type=secret,id=github_token \
 	set -eu; \
 	if [ -s /run/secrets/github_token ]; then \
@@ -46,23 +56,25 @@ RUN --mount=type=secret,id=github_token \
 		export COMPOSER_AUTH; \
 	fi; \
 	set -x; \
-	curl -fsSL -o /usr/local/bin/pie https://github.com/php/pie/releases/download/1.6.4/pie.phar; \
-	echo "16e87b4e3870dc3045690afaf0b6833dab4af23b418cebd121aedb96ffe1946d  /usr/local/bin/pie" | sha256sum -c -; \
-	chmod +x /usr/local/bin/pie; \
-	# Pin PIE's and Composer's dirs so the provenance scan and cleanup below always match.
-	export PIE_WORKING_DIRECTORY=/root/.pie COMPOSER_HOME=/root/.composer; \
+	mkdir /pie; \
+	curl -fsSL -o /pie/pie.phar https://github.com/php/pie/releases/download/1.6.4/pie.phar; \
+	echo "16e87b4e3870dc3045690afaf0b6833dab4af23b418cebd121aedb96ffe1946d  /pie/pie.phar" | sha256sum -c -; \
+	chmod +x /pie/pie.phar; \
+	export PIE_WORKING_DIRECTORY=/pie/work COMPOSER_HOME=/pie/composer; \
+	for p in $PIE_PACKAGES; do /pie/pie.phar download --no-interaction "$p"; done
+
+FROM base
+ARG PIE_PACKAGES
+# Builds from the downloaded sources with no token and no network; the bind mount keeps PIE and the sources out of the image.
+RUN --mount=type=bind,from=extension-sources,source=/pie,target=/pie,rw --network=none \
+	set -eux; \
+	export PIE_WORKING_DIRECTORY=/pie/work COMPOSER_HOME=/pie/composer; \
 	# Build with the base image's hardening flags and strip the result, as docker-php-ext-install does.
 	export CFLAGS="$PHP_CFLAGS" CPPFLAGS="$PHP_CPPFLAGS" LDFLAGS="$PHP_LDFLAGS"; \
-	pie install --no-interaction --skip-enable-extension imagick/imagick:3.8.1; \
-	pie install --no-interaction --skip-enable-extension php-memcached/php-memcached:3.4.0; \
-	pie install --no-interaction --skip-enable-extension phpredis/phpredis:6.3.0; \
-	pie install --no-interaction --skip-enable-extension apcu/apcu:5.1.28; \
-	pie install --no-interaction --skip-enable-extension pecl/mcrypt:1.0.9; \
-	pie install --no-interaction --skip-enable-extension pecl/timezonedb:2026.6; \
+	for p in $PIE_PACKAGES; do /pie/pie.phar install --no-interaction --skip-enable-extension "$p"; done; \
 	# Record the exact commits PIE installed in the build log; fail if there are none.
-	php -r '$n = 0; foreach (glob("/root/.pie/*/pie.lock") as $f) foreach (json_decode(file_get_contents($f), true)["packages"] as $p) { echo "PIE installed ", $p["name"], " ", $p["version"], " ", $p["dist"]["reference"] ?? $p["source"]["reference"] ?? "?", "\n"; $n++; } exit($n ? 0 : 1);'; \
-	( cd "$(php-config --extension-dir)" && strip --strip-all imagick.so memcached.so redis.so apcu.so mcrypt.so timezonedb.so ); \
-	rm -rf /usr/local/bin/pie /root/.pie /root/.composer
+	php -r '$n = 0; foreach (glob("/pie/work/*/pie.lock") as $f) foreach (json_decode(file_get_contents($f), true)["packages"] as $p) { echo "PIE installed ", $p["name"], " ", $p["version"], " ", $p["dist"]["reference"] ?? $p["source"]["reference"] ?? "?", "\n"; $n++; } exit($n ? 0 : 1);'; \
+	( cd "$(php-config --extension-dir)" && strip --strip-all imagick.so memcached.so redis.so apcu.so mcrypt.so timezonedb.so )
 
 RUN set -eux; \
 	export CFLAGS="$PHP_CFLAGS" CPPFLAGS="$PHP_CPPFLAGS" LDFLAGS="$PHP_LDFLAGS"; \

@@ -1,4 +1,12 @@
-FROM php:8.6.1-fpm
+# The 8.6 base image has no pecl (docker-library/php#1654). Extensions are built with PIE from Packagist/GitHub (not pecl.php.net); docker-php-ext-enable below enables them.
+# The latest releases of memcached, redis and apcu don't build on 8.6 yet; their upstream fixes are pinned instead.
+ARG PIE_PACKAGES="\
+	pecl/timezonedb:2026.6 \
+	php-memcached/php-memcached:dev-master#0b52d3657140750fa0eddd20cdbfc6edc8fbdadd \
+	phpredis/phpredis:dev-develop#5b60b125aba347159b0c9c319296fbb3c5ed9214 \
+	apcu/apcu:dev-master#fb2c942552a3f5dab7f4dea4afb5cf0831222c57"
+
+FROM php:8.6.1-fpm AS base
 
 LABEL maintainer="Riddhesh Sanghvi <riddhesh237@gmail.com>"
 LABEL org.label-schema.schema-version="1.0.0"
@@ -38,8 +46,9 @@ RUN set -ex; \
 #	apt-get update && \
 #	apt-get install -y libc-client-dev
 
-# The 8.6 base image has no pecl (docker-library/php#1654). Extensions are built with PIE from Packagist/GitHub (not pecl.php.net).
-# CI passes its GITHUB_TOKEN as the optional `github_token` BuildKit secret for PIE's GitHub downloads. Only this RUN mounts it, and it never lands in a layer.
+# Only this stage sees CI's GITHUB_TOKEN (the optional `github_token` BuildKit secret), and it only downloads: no extension code runs here.
+FROM base AS extension-sources
+ARG PIE_PACKAGES
 RUN --mount=type=secret,id=github_token \
 	set -eu; \
 	if [ -s /run/secrets/github_token ]; then \
@@ -47,22 +56,25 @@ RUN --mount=type=secret,id=github_token \
 		export COMPOSER_AUTH; \
 	fi; \
 	set -x; \
-	curl -fsSL -o /usr/local/bin/pie https://github.com/php/pie/releases/download/1.6.4/pie.phar; \
-	echo "16e87b4e3870dc3045690afaf0b6833dab4af23b418cebd121aedb96ffe1946d  /usr/local/bin/pie" | sha256sum -c -; \
-	chmod +x /usr/local/bin/pie; \
-	# Pin PIE's and Composer's dirs so the provenance scan and cleanup below always match.
-	export PIE_WORKING_DIRECTORY=/root/.pie COMPOSER_HOME=/root/.composer; \
+	mkdir /pie; \
+	curl -fsSL -o /pie/pie.phar https://github.com/php/pie/releases/download/1.6.4/pie.phar; \
+	echo "16e87b4e3870dc3045690afaf0b6833dab4af23b418cebd121aedb96ffe1946d  /pie/pie.phar" | sha256sum -c -; \
+	chmod +x /pie/pie.phar; \
+	export PIE_WORKING_DIRECTORY=/pie/work COMPOSER_HOME=/pie/composer; \
+	for p in $PIE_PACKAGES; do /pie/pie.phar download --no-interaction "$p"; done
+
+FROM base
+ARG PIE_PACKAGES
+# Builds from the downloaded sources with no token and no network; the bind mount keeps PIE and the sources out of the image.
+RUN --mount=type=bind,from=extension-sources,source=/pie,target=/pie,rw --network=none \
+	set -eux; \
+	export PIE_WORKING_DIRECTORY=/pie/work COMPOSER_HOME=/pie/composer; \
 	# Build with the base image's hardening flags and strip the result, as docker-php-ext-install does.
 	export CFLAGS="$PHP_CFLAGS" CPPFLAGS="$PHP_CPPFLAGS" LDFLAGS="$PHP_LDFLAGS"; \
-	pie install --no-interaction --skip-enable-extension pecl/timezonedb:2026.6; \
-	# The latest releases of memcached, redis and apcu don't build on 8.6 yet; their upstream fixes are pinned instead.
-	pie install --no-interaction --skip-enable-extension php-memcached/php-memcached:dev-master#0b52d3657140750fa0eddd20cdbfc6edc8fbdadd; \
-	pie install --no-interaction --skip-enable-extension phpredis/phpredis:dev-develop#5b60b125aba347159b0c9c319296fbb3c5ed9214; \
-	pie install --no-interaction --skip-enable-extension apcu/apcu:dev-master#fb2c942552a3f5dab7f4dea4afb5cf0831222c57; \
+	for p in $PIE_PACKAGES; do /pie/pie.phar install --no-interaction --skip-enable-extension "$p"; done; \
 	# Record the exact commits PIE installed in the build log; fail if there are none.
-	php -r '$n = 0; foreach (glob("/root/.pie/*/pie.lock") as $f) foreach (json_decode(file_get_contents($f), true)["packages"] as $p) { echo "PIE installed ", $p["name"], " ", $p["version"], " ", $p["dist"]["reference"] ?? $p["source"]["reference"] ?? "?", "\n"; $n++; } exit($n ? 0 : 1);'; \
-	( cd "$(php-config --extension-dir)" && strip --strip-all timezonedb.so memcached.so redis.so apcu.so ); \
-	rm -rf /usr/local/bin/pie /root/.pie /root/.composer
+	php -r '$n = 0; foreach (glob("/pie/work/*/pie.lock") as $f) foreach (json_decode(file_get_contents($f), true)["packages"] as $p) { echo "PIE installed ", $p["name"], " ", $p["version"], " ", $p["dist"]["reference"] ?? $p["source"]["reference"] ?? "?", "\n"; $n++; } exit($n ? 0 : 1);'; \
+	( cd "$(php-config --extension-dir)" && strip --strip-all timezonedb.so memcached.so redis.so apcu.so )
 
 RUN set -eux; \
 	# imagick 3.8.1 lacks the 8.6 fix (Imagick/imagick#795), and PIE would report a commit's version as dev-master.
