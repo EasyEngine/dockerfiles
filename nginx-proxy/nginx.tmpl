@@ -78,6 +78,22 @@
 	}
 {{ end }}
 
+{{ define "admin-tools" }}
+	location {{ .Path }} {
+		{{ $sum := sha1 "/" }}
+		proxy_pass http://{{ printf "%s-%s" .Host $sum }};
+		{{ if (exists "/etc/nginx/htpasswd/default_admin_tools") }}
+		auth_basic      "Restricted {{ .Host }} Admin Tools";
+		auth_basic_user_file    /etc/nginx/htpasswd/default_admin_tools;
+		{{ template "acl" .Host }}
+		{{ else if (exists "/etc/nginx/htpasswd/default") }}
+		auth_basic      "Restricted {{ .Host }} Admin Tools";
+		auth_basic_user_file    "/etc/nginx/htpasswd/default";
+		{{ template "acl" .Host }}
+		{{ end }}
+	}
+{{ end }}
+
 {{ define "upstream-definition" }}
 	{{ $networks := .Networks }}
 upstream {{ .Upstream }} {
@@ -395,19 +411,9 @@ server {
 			{{ template "location" (dict "Path" $path "Proto" $proto "Upstream" $upstream "Host" $host "Vhostroot" $vhost_root) }}
 		{{ end }}
 		{{ if (or (exists (printf "/etc/nginx/htpasswd/default_admin_tools")) (exists "/etc/nginx/htpasswd/default")) }}
-	location /ee-admin/ {
-			{{ $sum := sha1 "/" }}
-		proxy_pass http://{{ printf "%s-%s" $host $sum }};
-			{{ if (exists (printf "/etc/nginx/htpasswd/default_admin_tools")) }}
-		auth_basic      "Restricted {{ $host }} Admin Tools";
-		auth_basic_user_file    {{ (printf "/etc/nginx/htpasswd/default_admin_tools") }};
-		{{ template "acl" $host }}
-			{{ else if (exists "/etc/nginx/htpasswd/default") }}
-		auth_basic      "Restricted {{ $host }} Admin Tools";
-		auth_basic_user_file    "/etc/nginx/htpasswd/default";
-		{{ template "acl" $host }}
-			{{ end }}
-	}
+			{{ template "admin-tools" (dict "Path" "/ee-admin/" "Host" $host) }}
+			{{/* Nested ee-admin/ paths, any case; /ee-admin/mailhog/ keeps its own location. */}}
+			{{ template "admin-tools" (dict "Path" `~* "(?s)^(?!(?-i)/ee-admin/).*/ee-admin/"` "Host" $host) }}
 		{{ end }}
 	{{ end }}
 }
@@ -443,19 +449,9 @@ server {
 			{{ template "location" (dict "Path" $path "Proto" $proto "Upstream" $upstream "Host" $host "Vhostroot" $vhost_root) }}
 		{{ end }}
 		{{ if (or (exists (printf "/etc/nginx/htpasswd/default_admin_tools")) (exists "/etc/nginx/htpasswd/default")) }}
-	location /ee-admin/ {
-			{{ $sum := sha1 "/" }}
-		proxy_pass http://{{ printf "%s-%s" $host $sum }};
-			{{ if (exists (printf "/etc/nginx/htpasswd/default_admin_tools")) }}
-		auth_basic      "Restricted {{ $host }} Admin Tools";
-		auth_basic_user_file    {{ (printf "/etc/nginx/htpasswd/default_admin_tools") }};
-		{{ template "acl" $host }}
-			{{ else if (exists "/etc/nginx/htpasswd/default") }}
-		auth_basic      "Restricted {{ $host }} Admin Tools";
-		auth_basic_user_file    "/etc/nginx/htpasswd/default";
-		{{ template "acl" $host }}
-			{{ end }}
-	}
+			{{ template "admin-tools" (dict "Path" "/ee-admin/" "Host" $host) }}
+			{{/* Nested ee-admin/ paths, any case; /ee-admin/mailhog/ keeps its own location. */}}
+			{{ template "admin-tools" (dict "Path" `~* "(?s)^(?!(?-i)/ee-admin/).*/ee-admin/"` "Host" $host) }}
 		{{ end }}
 	{{ end }}
 }
